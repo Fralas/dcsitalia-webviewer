@@ -181,6 +181,8 @@ const WEB_COMMANDS_RESULT_FILE = resolveDbridgeExportFile('WEB_COMMANDS_RESULT_F
 const WEB_SPAWN_MARKERS_FILE = resolveDbridgeExportFile('WEB_SPAWN_MARKERS_FILE', 'Export_WebSpawn_Markers.json');
 const DBUILD_SITES_FILE = resolveDbridgeExportFile('DBUILD_SITES_FILE', 'Export_DBUILD_Sites.json');
 const TANKER_ROUTES_FILE = resolveDbridgeExportFile('TANKER_ROUTES_FILE', 'Export_Tanker_Routes.json');
+// SAM sites located by ELINT missions (DMAS_Module_Elint.lua).
+const ELINT_CONTACTS_FILE = resolveDbridgeExportFile('ELINT_CONTACTS_FILE', 'Export_Elint_Contacts.json');
 const SHIP_POSITIONS_FILE = resolveDbridgeExportFile('SHIP_POSITIONS_FILE', 'Export_Ship_Positions.json');
 // Important campaign events (DBRIDGE_Notify.lua) forwarded to the Discord channel DISCORD_NOTIFY_CHANNEL_ID.
 const DCORE_NOTIFICATIONS_FILE = resolveDbridgeExportFile('DCORE_NOTIFICATIONS_FILE', 'Export_Notifications.json');
@@ -428,6 +430,9 @@ let webSpawnMarkersSyncSignature = '';
 let webSpawnMarkers = [];
 let tankerRoutesSyncSignature = '';
 let tankerRoutes = [];
+let elintContactsSyncSignature = '';
+let elintContacts = [];
+let elintContactsEmptyStreak = 0;
 let dbuildSitesSyncSignature = '';
 let dbuildSites = [];
 let shipPositionsSyncSignature = '';
@@ -1730,6 +1735,42 @@ function syncTankerRoutesFromFile() {
     });
   } catch (error) {
     console.error('Failed tanker routes sync from file:', error.message);
+  }
+}
+
+function syncElintContactsFromFile() {
+  try {
+    if (!ELINT_CONTACTS_FILE) return;
+    const raw = fs.existsSync(ELINT_CONTACTS_FILE)
+      ? fs.readFileSync(ELINT_CONTACTS_FILE, 'utf8')
+      : '';
+    // Missing/empty file: campaign reset, or a read during the DCORE rewrite (one poll of grace).
+    if (raw.trim() === '') {
+      elintContactsEmptyStreak += 1;
+      if (elintContactsEmptyStreak < 2 || elintContacts.length === 0) return;
+      elintContacts = [];
+      elintContactsSyncSignature = '';
+      io.emit('elint-contacts:updated', { contacts: elintContacts });
+      return;
+    }
+    elintContactsEmptyStreak = 0;
+    if (raw === elintContactsSyncSignature) return;
+
+    const parsed = JSON.parse(raw);
+    const incoming = Array.isArray(parsed?.contacts) ? parsed.contacts : [];
+    elintContacts = incoming
+      .map((entry) => ({
+        id: String(entry?.id || '').trim(),
+        label: String(entry?.label || 'SAM').trim(),
+        lat: Number(entry?.lat),
+        lon: Number(entry?.lon),
+      }))
+      .filter((entry) => entry.id && Number.isFinite(entry.lat) && Number.isFinite(entry.lon));
+    elintContactsSyncSignature = raw;
+
+    io.emit('elint-contacts:updated', { contacts: elintContacts });
+  } catch (error) {
+    console.error('Failed ELINT contacts sync from file:', error.message);
   }
 }
 
@@ -3807,6 +3848,13 @@ app.get('/api/map/actions/options', (req, res) => {
  */
 app.get('/api/tanker/routes', (req, res) => {
   res.json({ routes: tankerRoutes });
+});
+
+/**
+ * GET /api/elint/contacts - SAM sites located by ELINT missions (alive only, exported by DMAS).
+ */
+app.get('/api/elint/contacts', (req, res) => {
+  res.json({ contacts: elintContacts });
 });
 
 /**
@@ -6018,6 +6066,7 @@ io.on('connection', (socket) => {
   socket.emit('tanker-routes:updated', {
     routes: tankerRoutes,
   });
+  socket.emit('elint-contacts:updated', { contacts: elintContacts });
   socket.emit('ship-positions:updated', {
     ships: shipPositions,
     updatedAt: shipPositionsUpdatedAt,
@@ -6234,6 +6283,11 @@ setInterval(() => {
   syncTankerRoutesFromFile();
 }, 2000);
 
+// Poll SAM sites located by ELINT missions (DMAS)
+setInterval(() => {
+  syncElintContactsFromFile();
+}, 2000);
+
 // Poll DBUILD sites exported by DCORE-LIDC
 setInterval(() => {
   syncDbuildSitesFromFile();
@@ -6306,6 +6360,7 @@ dscoreFactionPoints.syncFromFile();
 syncWebCommandResultsFromFile();
 syncWebSpawnMarkersFromFile();
 syncTankerRoutesFromFile();
+syncElintContactsFromFile();
 syncDbuildSitesFromFile();
 syncShipPositionsFromFile();
 exportPendingWarehouseOps();

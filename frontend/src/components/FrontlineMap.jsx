@@ -24,7 +24,7 @@ import airports from '../config/airports';
 import { importantWeaponsAirports, importantWeaponsCarriers, importantWeaponsHeliports } from '../config/weapons';
 import tankIcon from '../assets/tank-icon.svg';
 import socketService from '../services/socket';
-import { acceptDcsarTask, acceptMission, cancelDbuildPlacement, cancelMission, completeDcsarTask, completeMission, composeAirportLogisticsMission, confirmDbuildPlacement, createDbuildPlacement, createOrder, getAirliftPlayers, getAirportOccupancy, getCombatMissions, getConvoys, getDcsar, getDbuildCatalog, getDbuildPlacements, getFeed, getFrontlineZones, getHidcLogisticsAlerts, getLogisticsRouteVisibility, getMissions, getPilotUnlocks, getServerTime, getTankerOptions, getTankerRoutes, purchaseAirportLogistics, setAirportLogisticsRoutePriority, getProductionPoints, getShipPositions, getSpawnOptions, getWebSpawnMarkers, requestProductionPointUpgrade, retrieveProductionPointCrates, spawnAirportInfantry, spawnAirportCrate, spawnAirportCrateBundle, spawnMapAction, spawnTanker, updateAirportOrder } from '../services/api';
+import { acceptDcsarTask, acceptMission, cancelDbuildPlacement, cancelMission, completeDcsarTask, completeMission, composeAirportLogisticsMission, confirmDbuildPlacement, createDbuildPlacement, createOrder, getAirliftPlayers, getAirportOccupancy, getCombatMissions, getConvoys, getDcsar, getDbuildCatalog, getDbuildPlacements, getElintContacts, getFeed, getFrontlineZones, getHidcLogisticsAlerts, getLogisticsRouteVisibility, getMissions, getPilotUnlocks, getServerTime, getTankerOptions, getTankerRoutes, purchaseAirportLogistics, setAirportLogisticsRoutePriority, getProductionPoints, getShipPositions, getSpawnOptions, getWebSpawnMarkers, requestProductionPointUpgrade, retrieveProductionPointCrates, spawnAirportInfantry, spawnAirportCrate, spawnAirportCrateBundle, spawnMapAction, spawnTanker, updateAirportOrder } from '../services/api';
 import ZoneMissionCard from './map/ZoneMissionCard';
 import LiveFeedPanel from './map/LiveFeedPanel';
 import MapFilterBar from './map/MapFilterBar';
@@ -33,6 +33,7 @@ import ProductionPointPanel from './map/ProductionPointPanel';
 import ProductionPointRetrieveBanner from './map/ProductionPointRetrieveBanner';
 import HidcMapAirportHoverPointer from './map/HidcMapAirportHoverPointer';
 import HidcMapZoneNumberLabels from './map/HidcMapZoneNumberLabels';
+import HidcMapElintLabels from './map/HidcMapElintLabels';
 import HidcRegionBorders from './map/HidcRegionBorders';
 import HidcRegionVotePanel from './map/HidcRegionVotePanel';
 import HidcFrontDebugPanel, { readHidcDebugFlag } from './map/HidcFrontDebugPanel';
@@ -2113,6 +2114,7 @@ function FlatMapView({
   onTankerPlace,
   tankerWp1,
   tankerRoutes,
+  elintContacts,
   orderAlerts = {},
   onMapReady,
 }) {
@@ -2601,6 +2603,7 @@ function FlatMapView({
         <FlatMapSpawnClickHandler active={placementActive} onPlace={onPlacementPlace} />
       </MapContainer>
       <HidcMapAirportHoverPointer map={leafletMap} airport={hoveredAirport} engine="leaflet" />
+      <HidcMapElintLabels map={leafletMap} contacts={elintContacts} engine="leaflet" />
       <HidcMapZoneNumberLabels
         map={leafletMap}
         engine="leaflet"
@@ -2664,6 +2667,7 @@ function MapLibreFlatMapView({
   onTankerPlace,
   tankerWp1,
   tankerRoutes,
+  elintContacts,
   mapMaxZoom,
   orderAlerts = {},
   onMapReady,
@@ -5418,6 +5422,7 @@ function MapLibreFlatMapView({
           onFrontStats={onHidcFrontStats}
         />
       )}
+      <HidcMapElintLabels map={mapInstance} contacts={elintContacts} />
       <HidcMapZoneNumberLabels
         map={mapInstance}
         zones={zones}
@@ -5428,6 +5433,9 @@ function MapLibreFlatMapView({
     </div>
   );
 }
+
+// ELINT contacts belong to the Syria DCORE campaign only.
+const NO_ELINT_CONTACTS = [];
 
 export default function FrontlineMap({ language = 'en', tacticalMapId, airportsData, airportCatalog = [], airbaseStatus = {}, onMapReady }) {
   const tacticalMap = getTacticalMapByCampaignId(tacticalMapId) || getDefaultTacticalMap();
@@ -5551,6 +5559,7 @@ export default function FrontlineMap({ language = 'en', tacticalMapId, airportsD
   const [pilotUnlocks, setPilotUnlocks] = useState(null);
   const [tankerOptions, setTankerOptions] = useState([]);
   const [tankerRoutes, setTankerRoutes] = useState([]);
+  const [elintContacts, setElintContacts] = useState([]);
   const [shipPositions, setShipPositions] = useState([]);
   const [tankerMode, setTankerMode] = useState(null);
   const [confirmingDbuildId, setConfirmingDbuildId] = useState(null);
@@ -5772,7 +5781,7 @@ export default function FrontlineMap({ language = 'en', tacticalMapId, airportsD
   // Initial load of Production Points + spawn catalog (DCORE bridge)
   useEffect(() => {
     let cancelled = false;
-    Promise.allSettled([getProductionPoints(), getSpawnOptions(), getTankerOptions(), getTankerRoutes(), getShipPositions(), getWebSpawnMarkers(), getDbuildCatalog(), getDbuildPlacements()]).then(([ppResult, optionsResult, tankerOptionsResult, tankerRoutesResult, shipPositionsResult, markersResult, dbuildCatalogResult, dbuildPlacementsResult]) => {
+    Promise.allSettled([getProductionPoints(), getSpawnOptions(), getTankerOptions(), getTankerRoutes(), getShipPositions(), getWebSpawnMarkers(), getDbuildCatalog(), getDbuildPlacements(), getElintContacts()]).then(([ppResult, optionsResult, tankerOptionsResult, tankerRoutesResult, shipPositionsResult, markersResult, dbuildCatalogResult, dbuildPlacementsResult, elintResult]) => {
       if (cancelled) return;
       if (ppResult.status === 'fulfilled') {
         const list = ppResult.value?.productionPoints || ppResult.value;
@@ -5792,6 +5801,9 @@ export default function FrontlineMap({ language = 'en', tacticalMapId, airportsD
       if (tankerRoutesResult.status === 'fulfilled' && tankerRoutesResult.value) {
         const list = tankerRoutesResult.value?.routes || tankerRoutesResult.value;
         if (Array.isArray(list)) setTankerRoutes(list);
+      }
+      if (elintResult.status === 'fulfilled' && Array.isArray(elintResult.value?.contacts)) {
+        setElintContacts(elintResult.value.contacts);
       }
       if (shipPositionsResult.status === 'fulfilled' && shipPositionsResult.value) {
         const list = shipPositionsResult.value?.ships || shipPositionsResult.value;
@@ -5832,6 +5844,10 @@ export default function FrontlineMap({ language = 'en', tacticalMapId, airportsD
     const unsubscribeTankerRoutes = socketService.on('tanker-routes:updated', (data) => {
       const list = data?.routes || data;
       if (Array.isArray(list)) setTankerRoutes(list);
+    });
+
+    const unsubscribeElint = socketService.on('elint-contacts:updated', (data) => {
+      if (Array.isArray(data?.contacts)) setElintContacts(data.contacts);
     });
 
     const unsubscribeShipPositions = socketService.on('ship-positions:updated', (data) => {
@@ -5879,6 +5895,7 @@ export default function FrontlineMap({ language = 'en', tacticalMapId, airportsD
       unsubscribePp && unsubscribePp();
       unsubscribeMarkers && unsubscribeMarkers();
       unsubscribeTankerRoutes && unsubscribeTankerRoutes();
+      unsubscribeElint && unsubscribeElint();
       unsubscribeShipPositions && unsubscribeShipPositions();
       unsubscribeDbuildPlacements && unsubscribeDbuildPlacements();
       unsubscribeDbuildSites && unsubscribeDbuildSites();
@@ -7718,6 +7735,7 @@ export default function FrontlineMap({ language = 'en', tacticalMapId, airportsD
                       onTankerPlace={handleTankerPlace}
                       tankerWp1={tankerWp1}
                       tankerRoutes={mapTankerRoutesWithDebug}
+                      elintContacts={isSyriaCampaign ? elintContacts : NO_ELINT_CONTACTS}
                       orderAlerts={airportOrderAlerts}
                       onMapReady={notifyMapReady}
                       hidcCampaign={hidcMapCampaign}
@@ -7781,6 +7799,7 @@ export default function FrontlineMap({ language = 'en', tacticalMapId, airportsD
                       onTankerPlace={handleTankerPlace}
                       tankerWp1={tankerWp1}
                       tankerRoutes={mapTankerRoutesWithDebug}
+                      elintContacts={isSyriaCampaign ? elintContacts : NO_ELINT_CONTACTS}
                       orderAlerts={airportOrderAlerts}
                       onMapReady={notifyMapReady}
                     />

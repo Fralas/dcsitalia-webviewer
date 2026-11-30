@@ -1,0 +1,22 @@
+.hidc-elint-labels {
+  position: absolute;
+  inset: 0;
+  z-index: 845;
+  overflow: hidden;
+  pointer-events: none !important;
+}
+
+.hidc-elint-labels__item {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: 2px 4px;
+  border: 1px solid rgba(239, 68, 68, 0.6);
+  border-radius: 2px;
+  background: rgba(220, 38, 38, 0.35);
+  color: rgba(255, 255, 255, 0.8);
+  font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}

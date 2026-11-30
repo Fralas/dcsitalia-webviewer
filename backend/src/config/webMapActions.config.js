@@ -21,6 +21,7 @@ export const WEB_MAP_ACTION_OPTIONS = [
   { type: 'air_asset', keyword: 'CAS', label: 'CAS', cost: null },
   { type: 'air_asset', keyword: 'CAP', label: 'CAP', cost: null },
   { type: 'air_asset', keyword: 'EWAR', label: 'EWAR', cost: null },
+  { type: 'air_asset', keyword: 'ELINT', label: 'ELINT', cost: null },
   { type: 'air_asset', keyword: 'DRONE', label: 'DRONE', cost: null },
   { type: 'air_asset', keyword: 'ASW', label: 'ASW', cost: null },
 

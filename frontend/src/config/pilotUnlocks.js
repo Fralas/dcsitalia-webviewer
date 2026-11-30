@@ -9,6 +9,7 @@ const MENU_ACTION_UNLOCK_KEYS = Object.freeze({
   'air-asset:CAS': 'cas',
   'air-asset:DRONE': 'drone',
   'air-asset:EWAR': 'ewar',
+  'air-asset:ELINT': 'elint',
   'air-asset:ASW': 'asw',
   'mark-attack:BOMB': 'bomb',
   'mark-attack:CRUISE': 'cruise',

@@ -917,6 +917,10 @@ export async function getTankerRoutes() {
   return fetchAPI('/tanker/routes');
 }
 
+export async function getElintContacts() {
+  return fetchAPI('/elint/contacts');
+}
+
 export async function getShipPositions() {
   return fetchAPI('/ship-positions');
 }
@@ -1255,6 +1259,7 @@ export default {
   getSpawnOptions,
   getTankerOptions,
   getTankerRoutes,
+  getElintContacts,
   requestProductionPointUpgrade,
   spawnAirportInfantry,
   spawnAirportCrate,
