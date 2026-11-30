@@ -1284,9 +1284,16 @@ export default {
             DEAD: 'Destroy the anti-aircraft artillery (AAA) deployed in the zone.',
             CAS: 'Close air support: take out the enemy ground forces in the zone.',
             LOGISTICS: 'Empty zone: bring troops and supplies in to capture it.',
+            ADVBASE: 'Build the Advanced Base: bring 2 HEMTT, 4 P20, 1 ADVC and 1 TRUNKS crate to the airport.',
+            HUB: 'Upgrade the Advanced Base to a Logi HUB: deliver the required TRUNKS and production crates to the airport.',
           },
           abandonShort: 'Abandon',
           logisticsShort: 'LOG',
+          buildType: {
+            ADVBASE: 'ADV BASE',
+            HUB: 'LOGI HUB',
+          },
+          buildChecking: 'Time is up: checking the construction',
           accept: 'Accept',
           abandon: 'Abandon mission',
           inProgress: 'In progress',
@@ -1304,7 +1311,10 @@ export default {
             expiredNoFlight: '{{type}} Zone {{number}} expired: no flight recorded',
             cancelled: '{{type}} Zone {{number}} cancelled',
             capCompleted: 'CAP {{place}} completed: +{{xp}} XP',
-            capFailed: 'CAP {{place}} failed: less than {{required}} min airborne in the area'
+            capFailed: 'CAP {{place}} failed: less than {{required}} min airborne in the area',
+            buildCompleted: '{{type}} {{place}} completed: +{{xp}} XP',
+            buildExpired: '{{type}} {{place}} expired',
+            buildCancelled: '{{type}} {{place}} cancelled'
           }
         },
         cargo: {

@@ -157,7 +157,7 @@ export function PersonalRecords({ records, cargo, linked, available }) {
     items.push({ key: 'sortie', label: 'Sortita più lunga', value: duration(r.longestSortie.value), sub: joinSub(aircraftName(r.longestSortie.type), shortDate(r.longestSortie.at)) });
   }
   if (r.mostKills) {
-    items.push({ key: 'kills', label: 'Abbattimenti in una missione', value: fmt(r.mostKills.value), sub: joinSub(theatreName(r.mostKills.theatre), shortDate(r.mostKills.at)) });
+    items.push({ key: 'kills', label: 'Nemici distrutti in una sola missione', value: fmt(r.mostKills.value), sub: joinSub(theatreName(r.mostKills.theatre), shortDate(r.mostKills.at)) });
   }
   if (r.cleanStreak) {
     items.push({ key: 'streak', label: 'Sortite di fila senza perdite', value: fmt(r.cleanStreak.value), sub: `Serie attuale: ${fmt(r.cleanStreak.current)}` });

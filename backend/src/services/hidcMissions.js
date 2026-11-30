@@ -18,11 +18,21 @@
  * It never completes early (RED aircraft shot down, area empty): it closes HIDC_CAP_DURATION_MIN (60) after
  * acceptance, completed with XP if the pilot flew at least HIDC_CAP_MIN_AREA_MIN (30) inside the area,
  * failed otherwise. Time in area = growth of the pilot's cumulative cap_sec (per UCID) since acceptance.
+ *
+ * ADVBASE / HUB (DCORE DMAS AdvanceBase_Status.json): build an Advanced Base at a BLUE airbase, or upgrade a built
+ * one to a LOGI HUB. Worth HIDC_BUILD_XP_MULTIPLIER (3) x the LOGISTICS XP. Complete when the build finishes while
+ * the mission is accepted; no flight needed (HIDC_BUILD_REQUIRE_FLIGHT). DCORE checks Advanced Bases only every
+ * 15 min, so ADVBASE stays open HIDC_ADVBASE_GRACE_MIN (16) after its countdown for that check to come in.
+ * Cancelled if the airbase is lost or the hub was built with LOGI DEBUG. zoneId = airbase name.
  */
 import crypto from 'crypto';
 import { DOC, loadJson, saveJson } from '../db/jsonStore.js';
+import { trimHistory } from './hidcMissionHistory.js';
 
-export const MISSION_TYPES = Object.freeze(['CAP', 'SEAD', 'DEAD', 'CAS', 'LOGISTICS']);
+export const MISSION_TYPES = Object.freeze(['CAP', 'SEAD', 'DEAD', 'CAS', 'LOGISTICS', 'ADVBASE', 'HUB']);
+
+const BUILD_TYPES = new Set(['ADVBASE', 'HUB']);
+const TYPE_LABELS = { ADVBASE: 'Advanced Base', HUB: 'Logi HUB' };
 
 function envInt(name, fallback) {
   const value = Number.parseInt(process.env[name], 10);
@@ -33,6 +43,9 @@ function envIntOrZero(name, fallback) {
   const value = Number.parseInt(process.env[name], 10);
   return Number.isFinite(value) && value >= 0 ? value : fallback;
 }
+
+const LOGISTICS_XP = envIntOrZero('HIDC_MISSION_XP_LOGISTICS', 40);
+const BUILD_XP = LOGISTICS_XP * envInt('HIDC_BUILD_XP_MULTIPLIER', 3);
 
 export const MISSION_RULES = Object.freeze({
   durationMs: envInt('HIDC_MISSION_DURATION_MIN', 120) * 60 * 1000,
@@ -47,16 +60,23 @@ export const MISSION_RULES = Object.freeze({
     // Export_CAP_Status.json older than this (DCS down): no new CAP offered, time not counted.
     staleMs: envInt('HIDC_CAP_STALE_SEC', 180) * 1000,
   }),
+  build: Object.freeze({
+    requireFlight: String(process.env.HIDC_BUILD_REQUIRE_FLIGHT || 'false').toLowerCase() === 'true',
+    advBaseGraceMs: envIntOrZero('HIDC_ADVBASE_GRACE_MIN', 16) * 60 * 1000,
+    // The hub check runs every 30 s in DCORE: room for it and for the site's own tick.
+    hubGraceMs: 60 * 1000,
+  }),
   xp: Object.freeze({
     CAP: envIntOrZero('HIDC_MISSION_XP_CAP', 50),
     SEAD: envIntOrZero('HIDC_MISSION_XP_SEAD', 60),
     DEAD: envIntOrZero('HIDC_MISSION_XP_DEAD', 50),
     CAS: envIntOrZero('HIDC_MISSION_XP_CAS', 40),
-    LOGISTICS: envIntOrZero('HIDC_MISSION_XP_LOGISTICS', 40),
+    LOGISTICS: LOGISTICS_XP,
+    ADVBASE: envIntOrZero('HIDC_MISSION_XP_ADVBASE', BUILD_XP),
+    HUB: envIntOrZero('HIDC_MISSION_XP_HUB', BUILD_XP),
   }),
 });
 
-const HISTORY_LIMIT = 300;
 const RECENT_LIMIT = 3;
 
 function zoneTasks(zone) {
@@ -100,6 +120,26 @@ function capOffer(status) {
   return present ? { target: status.target, from: status.from || null, regions } : null;
 }
 
+/** Airbase name -> AdvanceBase_Status.json row, or null (file missing or being written). */
+function buildsByName(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const rows = Object.entries(raw)
+    .filter(([, row]) => row && typeof row === 'object' && row.name)
+    .map(([key, row]) => [String(row.name), { ...row, code: key.replace(/^Advanced Base\s*/i, '') }]);
+  return rows.length > 0 ? new Map(rows) : null;
+}
+
+/** Build mission an airbase offers now, or null. status: false = not BLUE, "building" = BLUE without base. */
+function buildTypeFor(row) {
+  if (row.status === 'building') return 'ADVBASE';
+  if (row.status === true && row.logi_hub !== true && row.hub_candidate === true) return 'HUB';
+  return null;
+}
+
+function buildDone(type, row) {
+  return type === 'HUB' ? row.logi_hub === true : row.status === true;
+}
+
 /** Is the mission's task still active on the zone? */
 function taskActive(type, zone) {
   if (type === 'LOGISTICS') return zoneStatus(zone) === 'NEUTRAL';
@@ -113,6 +153,7 @@ function taskActive(type, zone) {
  * @param {(user: object) => object} deps.requirePilot  throws if the Discord user has no linked DCS pilot
  * @param {(discordId: string, sinceMs: number) => boolean|null} deps.flewSince  null = no flight data
  * @param {() => object|null} [deps.readCapStatus]  DCORE Export_CAP_Status.json
+ * @param {() => object|null} [deps.readBuildStatus]  DCORE AdvanceBase_Status.json
  * @param {(discordId: string) => string[]} [deps.ucidsFor]  DCS UCIDs linked to the Discord account
  * @param {(event: string, payload: object) => void} deps.emit
  * @param {(event: object) => void} [deps.pushFeed]
@@ -132,7 +173,7 @@ export function createHidcMissions(deps) {
     saveJson(DOC.HIDC_MISSIONS, {
       board: state.board,
       active: state.active,
-      history: state.history.slice(0, HISTORY_LIMIT),
+      history: trimHistory(state.history),
       xp: state.xp,
     });
   }
@@ -146,6 +187,10 @@ export function createHidcMissions(deps) {
     return freshCapStatus(typeof deps.readCapStatus === 'function' ? deps.readCapStatus() : null, now);
   }
 
+  function readBuilds() {
+    return buildsByName(typeof deps.readBuildStatus === 'function' ? deps.readBuildStatus() : null);
+  }
+
   /** Cumulative seconds in the CAP area of the pilot's UCIDs; 0 if never seen there, null without CAP data. */
   function capSecFor(capStatus, discordId) {
     if (!capStatus) return null;
@@ -155,7 +200,7 @@ export function createHidcMissions(deps) {
   }
 
   /** Brings the board in line with the zones and the CAP area: new missions appear, cleared ones go. */
-  function syncBoard(state, zones, now, capStatus = readCap(now)) {
+  function syncBoard(state, zones, now, capStatus = readCap(now), builds = readBuilds()) {
     const haveZones = zones.size > 0; // no zone data (file missing): leave the zone missions alone
     const focus = deps.readFocus();
     let changed = false;
@@ -168,9 +213,15 @@ export function createHidcMissions(deps) {
     }
     const offer = capOffer(capStatus);
     if (offer) wanted.set(`${offer.target}|CAP`, { zoneId: offer.target, type: 'CAP', regions: offer.regions });
+    builds?.forEach((row, name) => {
+      const type = buildTypeFor(row);
+      if (type) wanted.set(`${name}|${type}`, { zoneId: name, type, code: row.code });
+    });
     Object.values(state.board).forEach((mission) => {
       const key = `${mission.zoneId}|${mission.type}`;
-      if (!haveZones && mission.type !== 'CAP') return;
+      if (BUILD_TYPES.has(mission.type)) {
+        if (!builds) return; // no build data: leave the build missions alone
+      } else if (!haveZones && mission.type !== 'CAP') return;
       if (!wanted.has(key)) {
         delete state.board[mission.id];
         changed = true;
@@ -178,9 +229,9 @@ export function createHidcMissions(deps) {
         wanted.delete(key);
       }
     });
-    wanted.forEach(({ zoneId, type, regions }) => {
+    wanted.forEach(({ zoneId, type, regions, code }) => {
       const id = `${zoneId}:${type}:${now}`;
-      state.board[id] = { id, zoneId, type, region: focus?.target || null, createdAt: now, ...(regions ? { regions } : {}) };
+      state.board[id] = { id, zoneId, type, region: focus?.target || null, createdAt: now, ...(regions ? { regions } : {}), ...(code ? { code } : {}) };
       changed = true;
     });
     return changed;
@@ -226,13 +277,56 @@ export function createHidcMissions(deps) {
     return { kind: 'failed', entry: closeAssignment(state, assignment, 'failed', now, { reason: 'cap-time' }) };
   }
 
+  /** ADVBASE / HUB: done when the build finished while the mission was accepted. */
+  function evaluateBuild(state, assignment, builds, now) {
+    const { type, zoneId, expiresAt } = assignment;
+    const row = builds?.get(zoneId) || null;
+    const deadline = expiresAt + (type === 'ADVBASE' ? MISSION_RULES.build.advBaseGraceMs : MISSION_RULES.build.hubGraceMs);
+    const close = (kind, extra) => ({ kind, entry: closeAssignment(state, assignment, kind, now, extra) });
+
+    if (row && !assignment.clearedAt) {
+      if (buildDone(type, row)) {
+        if (row.hub_forced === true) return close('cancelled');
+        assignment.lostSeenAt = null;
+        // The row can come back built long after the deadline (site down): too late.
+        if (!assignment.clearSeenAt && now <= deadline) assignment.clearSeenAt = now;
+      } else {
+        assignment.clearSeenAt = null; // not built (any more): export glitch
+        if (row.status === false) {
+          if (!assignment.lostSeenAt) assignment.lostSeenAt = now;
+          if (now - assignment.lostSeenAt >= MISSION_RULES.confirmMs) return close('cancelled');
+        } else {
+          assignment.lostSeenAt = null;
+        }
+      }
+      if (assignment.clearSeenAt && now - assignment.clearSeenAt >= MISSION_RULES.confirmMs) {
+        assignment.clearedAt = assignment.clearSeenAt;
+      }
+    }
+    if (assignment.clearedAt
+      && (!MISSION_RULES.build.requireFlight || deps.flewSince(assignment.discordId, assignment.acceptedAt) === true)) {
+      return close('completed', { xp: award(state, assignment) });
+    }
+    // Build seen in time but not confirmed yet: let the confirmation finish.
+    const confirming = Boolean(assignment.clearSeenAt) && !assignment.clearedAt;
+    if (now > deadline && !confirming) {
+      return close('expired', assignment.clearedAt ? { reason: 'no-flight' } : {});
+    }
+    return null;
+  }
+
   /** Checks every accepted mission: completed, waiting for a flight, expired or cancelled. */
-  function evaluate(state, zones, now, capStatus = readCap(now)) {
+  function evaluate(state, zones, now, capStatus = readCap(now), builds = readBuilds()) {
     const focus = deps.readFocus();
     const events = [];
     [...state.active].forEach((assignment) => {
       if (assignment.type === 'CAP') {
         const event = evaluateCap(state, assignment, capStatus, now);
+        if (event) events.push(event);
+        return;
+      }
+      if (BUILD_TYPES.has(assignment.type)) {
+        const event = evaluateBuild(state, assignment, builds, now);
         if (event) events.push(event);
         return;
       }
@@ -291,7 +385,7 @@ export function createHidcMissions(deps) {
       deps.pushFeed?.({
         type: 'ato.mission.completed',
         title: 'Missione completata',
-        message: `${entry.pilotName || 'Un pilota'} ha completato ${entry.type} su ${entry.zoneId} (+${entry.xp} XP)`,
+        message: `${entry.pilotName || 'Un pilota'} ha completato ${TYPE_LABELS[entry.type] || entry.type} su ${entry.zoneId} (+${entry.xp} XP)`,
         actor: entry.pilotName || null,
         zone_id: entry.zoneId,
         metadata: { zone_id: entry.zoneId, type: entry.type, xp: entry.xp },
@@ -303,9 +397,10 @@ export function createHidcMissions(deps) {
     const state = readState();
     const zones = zonesById();
     const capStatus = readCap(now);
-    const boardChanged = syncBoard(state, zones, now, capStatus);
+    const builds = readBuilds();
+    const boardChanged = syncBoard(state, zones, now, capStatus, builds);
     const before = JSON.stringify(state.active);
-    const events = evaluate(state, zones, now, capStatus);
+    const events = evaluate(state, zones, now, capStatus, builds);
     if (boardChanged || events.length > 0 || JSON.stringify(state.active) !== before) {
       writeState(state);
       deps.emit('hidc:campaign-updated', { reason: 'missions' });
@@ -351,6 +446,7 @@ export function createHidcMissions(deps) {
       clearSeenAt: null,
       clearedAt: null,
     };
+    if (mission.code) assignment.code = mission.code;
     if (mission.type === 'CAP') {
       assignment.regions = Array.isArray(mission.regions) ? mission.regions : [mission.zoneId];
       assignment.capSec = 0;
@@ -363,7 +459,7 @@ export function createHidcMissions(deps) {
     deps.pushFeed?.({
       type: 'ato.mission.accepted',
       title: 'Missione accettata',
-      message: `${assignment.pilotName || 'Un pilota'} ha accettato ${assignment.type} su ${assignment.zoneId}`,
+      message: `${assignment.pilotName || 'Un pilota'} ha accettato ${TYPE_LABELS[assignment.type] || assignment.type} su ${assignment.zoneId}`,
       actor: assignment.pilotName,
       zone_id: assignment.zoneId,
       metadata: { zone_id: assignment.zoneId, type: assignment.type, expires_at: assignment.expiresAt },
@@ -405,6 +501,7 @@ export function createHidcMissions(deps) {
       expiresAt: entry.expiresAt,
       // Task done in DCS, waiting for the pilot's flight to show up in the stats.
       awaitingFlight: Boolean(entry.clearedAt),
+      ...(entry.code ? { code: entry.code } : {}),
       ...(entry.type === 'CAP'
         ? {
           regions: entry.regions || [entry.zoneId],
@@ -416,6 +513,14 @@ export function createHidcMissions(deps) {
       closedAt: entry.closedAt || null,
       reason: entry.reason || null,
     };
+  }
+
+  /** The pilot's missions, in progress and closed (profile history). */
+  function historyFor(discordId) {
+    const state = readState();
+    return [...state.active, ...state.history]
+      .filter((entry) => entry.discordId === discordId)
+      .map((entry) => publicAssignment(entry));
   }
 
   function getPublicState(user, now = Date.now()) {
@@ -445,6 +550,7 @@ export function createHidcMissions(deps) {
           zoneId: mission.zoneId,
           type: mission.type,
           ...(mission.regions ? { regions: mission.regions } : {}),
+          ...(mission.code ? { code: mission.code } : {}),
           durationMin: Math.round(durationMsFor(mission.type) / 60000),
           xp: MISSION_RULES.xp[mission.type] || 0,
           createdAt: mission.createdAt,
@@ -465,7 +571,7 @@ export function createHidcMissions(deps) {
     };
   }
 
-  return { tick, accept, abandon, xpFor, allXp, getPublicState, _internals: { readState, syncBoard, evaluate } };
+  return { tick, accept, abandon, xpFor, allXp, historyFor, getPublicState, _internals: { readState, syncBoard, evaluate } };
 }
 
 export default { createHidcMissions, missionTypeForZone, MISSION_RULES, MISSION_TYPES };

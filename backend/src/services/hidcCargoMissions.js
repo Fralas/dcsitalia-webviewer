@@ -21,6 +21,7 @@
 import crypto from 'crypto';
 import fs from 'fs';
 import { DOC, loadJson, saveJson } from '../db/jsonStore.js';
+import { trimHistory } from './hidcMissionHistory.js';
 
 function envInt(name, fallback) {
   const value = Number.parseInt(process.env[name], 10);
@@ -52,7 +53,6 @@ export const CARGO_RULES = Object.freeze({
   requireFlight: String(process.env.HIDC_MISSION_REQUIRE_FLIGHT || 'true').toLowerCase() !== 'false',
 });
 
-const HISTORY_LIMIT = 300;
 const RECENT_LIMIT = 3;
 const SEEN_LIMIT = 600;
 const EARTH_RADIUS_NM = 3440.065;
@@ -208,7 +208,7 @@ export function createHidcCargoMissions(deps) {
     saveJson(DOC.HIDC_CARGO_MISSIONS, {
       board: state.board,
       active: state.active,
-      history: state.history.slice(0, HISTORY_LIMIT),
+      history: trimHistory(state.history),
       xp: state.xp,
       seen: Object.fromEntries(seen),
     });
@@ -508,6 +508,14 @@ export function createHidcCargoMissions(deps) {
     return planCargoRoute(tasks, airportList(), CARGO_RULES.capacity);
   }
 
+  /** The pilot's missions, in progress and closed (profile history). */
+  function historyFor(discordId) {
+    const state = readState();
+    return [...state.active, ...state.history]
+      .filter((entry) => entry.discordId === discordId)
+      .map((entry) => publicAssignment(entry));
+  }
+
   function getPublicState(user, now = Date.now()) {
     const state = readState();
     const discordId = user?.id || null;
@@ -539,7 +547,7 @@ export function createHidcCargoMissions(deps) {
     };
   }
 
-  return { tick, accept, abandon, xpFor, allXp, getPublicState, _internals: { readState, syncBoard, creditDeliveries, evaluate } };
+  return { tick, accept, abandon, xpFor, allXp, historyFor, getPublicState, _internals: { readState, syncBoard, creditDeliveries, evaluate } };
 }
 
 /** Reads DCORE Export_Production_Deliveries.json ({ deliveries: [...] }); null when the file is missing. */

@@ -7,10 +7,16 @@ import { t } from '../../utils/locale';
  * the pilot's mission in progress with its 2 h countdown, and the missions they can accept.
  */
 
-export const HIDC_MISSION_FILTERS = ['CAP', 'SEAD', 'DEAD', 'CAS', 'LOGISTICS'];
+export const HIDC_MISSION_FILTERS = ['CAP', 'SEAD', 'DEAD', 'CAS', 'LOGISTICS', 'ADVBASE', 'HUB'];
 const RESULT_VISIBLE_MS = 15 * 60 * 1000;
 
+/** Advanced Base / LOGI HUB construction: the place is an airbase, zoneId is its name. */
+export function isBuildMission(type) {
+  return type === 'ADVBASE' || type === 'HUB';
+}
+
 export function missionTypeLabel(type) {
+  if (isBuildMission(type)) return t(`map.rightPanel.ops.missions.buildType.${type}`);
   return type === 'LOGISTICS' ? t('map.rightPanel.ops.missions.logisticsShort') : type;
 }
 
@@ -20,7 +26,8 @@ function zoneNumber(zoneId) {
 }
 
 /** "Zona 113", or for CAP the area: "Regione 21 + 32" (active RED region + BLUE attack region). */
-function placeLabel(entry) {
+export function placeLabel(entry) {
+  if (isBuildMission(entry?.type)) return entry.code ? `${entry.zoneId} (${entry.code})` : entry.zoneId;
   if (entry?.type === 'CAP') {
     const regions = (entry.regions && entry.regions.length > 0 ? entry.regions : [entry.zoneId])
       .map((region) => String(Number(zoneNumber(region)) || zoneNumber(region)));
@@ -88,6 +95,8 @@ export function HidcActiveMission({ assignment, busy, onAbandon, onSelectZone })
             done: Math.min(assignment.capMinutes ?? 0, assignment.capRequiredMin ?? 30),
             required: assignment.capRequiredMin ?? 30,
           })
+          : isBuildMission(assignment.type) && remaining <= 0 && !assignment.awaitingFlight
+            ? t('map.rightPanel.ops.missions.buildChecking')
           : assignment.awaitingFlight
             ? t('map.rightPanel.ops.missions.awaitingFlight')
             : t(`map.rightPanel.ops.missions.desc.${assignment.type}`)}
@@ -118,7 +127,9 @@ export function HidcActiveMission({ assignment, busy, onAbandon, onSelectZone })
 export function HidcMissionResult({ entry }) {
   const now = useNow(false);
   if (!entry?.closedAt || now - entry.closedAt > RESULT_VISIBLE_MS || entry.status === 'abandoned') return null;
-  const key = entry.type === 'CAP'
+  const key = isBuildMission(entry.type)
+    ? ({ completed: 'buildCompleted', cancelled: 'buildCancelled' }[entry.status] || 'buildExpired')
+    : entry.type === 'CAP'
     ? (entry.status === 'completed' ? 'capCompleted' : 'capFailed')
     : entry.status === 'expired' && entry.reason === 'no-flight' ? 'expiredNoFlight' : entry.status;
   const resultClass = entry.status === 'failed' ? 'expired' : entry.status;

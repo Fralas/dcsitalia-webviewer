@@ -11,11 +11,12 @@ import SupportRecord from './profile/SupportRecord';
 import AwardsGrid from './profile/AwardsGrid';
 import UnlockRoadmap from './profile/UnlockRoadmap';
 import {
-  AircraftTable, FlightHours, KpiStrip, MonthlyTrend, Section, TheatreSplit, TrapsRecord, WeaponsTable,
+  AircraftTable, FlightHours, KpiStrip, MonthlyTrend, Section, TheatreSplit, TrapsRecord,
 } from './profile/StatsCharts';
 import { getPilotRank } from '../config/pilotRanks';
 import useHidcPilot from '../utils/useHidcPilot';
 import { loadSeenAwards, rememberAwardKeys } from '../utils/achievementSeen';
+import MissionHistory from './profile/MissionHistory';
 import { ActivityCalendar, PersonalRecords, RecentSorties } from './profile/PilotHistory';
 import './UserProfile.css';
 import './profile/ProfilePage.css';
@@ -567,12 +568,9 @@ export default function UserProfile() {
 
       <CombatRecord combat={combat} linked={pilotLinked} />
 
-      {pilotLinked && botConnected && (combat.aircraft?.length > 0 || combat.weapons?.length > 0) && (
-        <Section title="Velivoli e armi">
-          <div className="pf-grid-2">
-            <AircraftTable aircraft={combat.aircraft} />
-            <WeaponsTable weapons={combat.weapons} />
-          </div>
+      {pilotLinked && botConnected && combat.aircraft?.length > 0 && (
+        <Section title="Velivoli">
+          <AircraftTable aircraft={combat.aircraft} />
         </Section>
       )}
 
@@ -591,6 +589,12 @@ export default function UserProfile() {
             <RecentSorties sorties={combat?.sorties} linked={pilotLinked} available={botConnected} />
             <PersonalRecords records={combat?.records} cargo={cargo} linked={pilotLinked} available={botConnected} />
           </div>
+        </Section>
+      )}
+
+      {pilotLinked && pilot.profile?.missionHistory && (
+        <Section title="Storico missioni">
+          <MissionHistory missions={pilot.profile.missionHistory} />
         </Section>
       )}
 

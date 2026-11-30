@@ -4,8 +4,7 @@
  * Replaces the DCORE pilot tracker (DBRIDGE_Pilots + DPILOT_LinkHook) for the website:
  *   - Discord <-> DCS link:  players.discord_id (set by the bot's /linkme), -1 = not linked
  *   - flight figures:        statistics (userstats plugin): slot time, takeoffs, landings, kills, deaths...
- *   - weapons (optional):    missionstats (missionstats plugin): S_EVENT_SHOT / S_EVENT_HIT per weapon
- *   - kills (optional):      missionstats S_EVENT_KILL -> favourite targets and nemesis
+ *   - kills (optional):      missionstats (missionstats plugin): S_EVENT_KILL -> favourite targets and nemesis
  *   - air refueling:         refuelingstats (missionstats plugin): pounds taken, contact time, tanker type
  *   - carrier (optional):    traps (greenieboard plugin)
  *   - history:               last sorties, daily flight time (12 weeks), personal records
@@ -159,28 +158,6 @@ export function createDcsServerBot(options = {}) {
     return rows;
   }
 
-  async function loadWeapons(q, ucids) {
-    if (!optional.missionstats) return [];
-    try {
-      const { rows } = await q(
-        `SELECT ms.init_id AS ucid,
-               ms.weapon,
-               COUNT(*) FILTER (WHERE ms.event = 'S_EVENT_SHOT')::int AS shots,
-               COUNT(*) FILTER (WHERE ms.event = 'S_EVENT_HIT')::int AS hits
-          FROM missionstats ms
-          JOIN missions m ON m.id = ms.mission_id
-         WHERE ms.init_id = ANY($1::text[]) AND ms.weapon IS NOT NULL ${serverFilter}
-         GROUP BY ms.init_id, ms.weapon`,
-        baseParams(ucids),
-      );
-      return rows;
-    } catch (error) {
-      if (error?.code === '42P01') optional.missionstats = false; // plugin not installed
-      else console.error('DCSServerBot missionstats query failed:', error.message);
-      return [];
-    }
-  }
-
   // S_EVENT_KILL rows: init_* = killer, target_* = victim; *_id is the player ucid or NULL for AI.
   async function loadKills(q, ucids) {
     if (!optional.missionstats) return { targets: [], killers: [] };
@@ -192,6 +169,7 @@ export function createDcsServerBot(options = {}) {
              JOIN missions m ON m.id = ms.mission_id
             WHERE ms.event = 'S_EVENT_KILL' AND ms.init_id = ANY($1::text[])
               AND ms.target_type IS NOT NULL
+              AND COALESCE(ms.target_cat, '') NOT ILIKE 'Scenery%'
               AND (ms.target_id IS NULL OR ms.target_id <> ms.init_id) ${serverFilter}
             GROUP BY ms.init_id, ms.target_type, ms.target_cat`,
           baseParams(ucids),
@@ -365,7 +343,7 @@ export function createDcsServerBot(options = {}) {
     };
   }
 
-  function buildSnapshot(players, statRows, weaponRows, trapRows, kills = { targets: [], killers: [] }, refuelRows = [], history = EMPTY_HISTORY) {
+  function buildSnapshot(players, statRows, trapRows, kills = { targets: [], killers: [] }, refuelRows = [], history = EMPTY_HISTORY) {
     const ucidToDiscord = {};
     const byDiscord = {};
 
@@ -382,7 +360,6 @@ export function createDcsServerBot(options = {}) {
         lastFlight: null,
         totals: emptyTotals(),
         aircraft: {},
-        weapons: {},
         targets: {},
         nemeses: {},
         refueling: null,
@@ -412,23 +389,15 @@ export function createDcsServerBot(options = {}) {
       Object.entries(STAT_COLUMNS).forEach(([key, col]) => {
         entry.totals[key] += num(row[col]);
       });
+      const flight = row.last_flight_epoch != null ? num(row.last_flight_epoch) * 1000 : null;
+      if (flight && (!entry.lastFlight || flight > entry.lastFlight)) entry.lastFlight = flight;
       const type = cleanSlot(row.slot);
+      if (type === '?') return; // unknown slot: counts in the totals, not as an aircraft
       const aircraft = entry.aircraft[type] || { type, sec: 0, takeoffs: 0, kills: 0 };
       aircraft.sec += sec;
       aircraft.takeoffs += num(row.takeoffs);
       aircraft.kills += num(row.kills);
       entry.aircraft[type] = aircraft;
-      const flight = row.last_flight_epoch != null ? num(row.last_flight_epoch) * 1000 : null;
-      if (flight && (!entry.lastFlight || flight > entry.lastFlight)) entry.lastFlight = flight;
-    });
-
-    weaponRows.forEach((row) => {
-      const entry = byDiscord[ucidToDiscord[row.ucid]];
-      if (!entry || !row.weapon) return;
-      const weapon = entry.weapons[row.weapon] || { weapon: row.weapon, shots: 0, hits: 0 };
-      weapon.shots += num(row.shots);
-      weapon.hits += num(row.hits);
-      entry.weapons[row.weapon] = weapon;
     });
 
     kills.targets.forEach((row) => {
@@ -539,9 +508,6 @@ export function createDcsServerBot(options = {}) {
       entry.name = entry.manualName || entry.name;
       delete entry.manualName;
       entry.aircraft = Object.values(entry.aircraft).sort((a, b) => b.sec - a.sec);
-      entry.weapons = Object.values(entry.weapons)
-        .filter((w) => w.shots > 0)
-        .sort((a, b) => b.shots - a.shots);
       entry.targets = topList(entry.targets);
       entry.nemeses = topList(entry.nemeses, 3);
       entry.sorties = entry.sorties.sort((a, b) => b.at - a.at).slice(0, RECENT_SORTIES);
@@ -589,21 +555,20 @@ export function createDcsServerBot(options = {}) {
         const q = await getQuery();
         const players = await loadPlayers(q);
         const ucids = players.map((p) => p.ucid);
-        const [statRows, weaponRows, trapRows, kills, refuelRows, history] = ucids.length > 0
+        const [statRows, trapRows, kills, refuelRows, history] = ucids.length > 0
           ? await Promise.all([
             loadStatistics(q, ucids),
-            loadWeapons(q, ucids),
             loadTraps(q, ucids),
             loadKills(q, ucids),
             loadRefueling(q, ucids),
             loadHistory(q, ucids),
           ])
-          : [[], [], [], { targets: [], killers: [] }, [], EMPTY_HISTORY];
+          : [[], [], { targets: [], killers: [] }, [], EMPTY_HISTORY];
         snapshot = {
           ok: true,
           updatedAt: Date.now(),
           error: null,
-          byDiscord: buildSnapshot(players, statRows, weaponRows, trapRows, kills, refuelRows, history),
+          byDiscord: buildSnapshot(players, statRows, trapRows, kills, refuelRows, history),
         };
       } catch (error) {
         console.error('DCSServerBot refresh failed:', error.message);

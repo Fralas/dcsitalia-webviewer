@@ -13,6 +13,7 @@ import {
   HidcActiveMission,
   HidcMissionResult,
   HidcMissionRow,
+  isBuildMission,
   missionTypeLabel,
 } from './HidcMissionRows';
 import HidcAirliftPanel from './HidcAirliftPanel';
@@ -81,6 +82,10 @@ function getZoneNumber(zone) {
 function getZoneTasks(zone, combatMissionByZone) {
   const mission = combatMissionByZone?.get?.(zone?.id);
   return [...new Set([...(zone?.tasks || []), ...(mission?.tasks || [])].filter(Boolean))];
+}
+
+function normalizePlaceName(value) {
+  return String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 }
 
 function formatNm(value) {
@@ -378,6 +383,21 @@ export default function MapOperationsPanel({
     if (hidcMissions && taskFilter !== 'all' && !HIDC_MISSION_FILTERS.includes(taskFilter)) setTaskFilter('all');
   }, [hidcMissions, taskFilter]);
 
+  // Build missions (Advanced Base, LOGI HUB) carry an airbase name instead of a zone id.
+  const findBuildAirport = (name) => {
+    const wanted = normalizePlaceName(name);
+    return airports.find((airport) => [airport.name, airport.displayName, airport.csvPrefix, airport.id]
+      .some((alias) => normalizePlaceName(alias) === wanted)) || null;
+  };
+  const selectMissionPlace = (entry) => {
+    if (!isBuildMission(entry.type)) {
+      onSelectZone?.(entry.zoneId);
+      return;
+    }
+    const coords = getCoords(findBuildAirport(entry.zoneId));
+    if (coords) onFocusPoint?.({ key: `build:${entry.zoneId}`, lat: coords.lat, lon: coords.lon });
+  };
+
   const runMissionAction = async (busyId, action) => {
     setMissionBusyId(busyId);
     setMissionError('');
@@ -519,7 +539,9 @@ export default function MapOperationsPanel({
         .filter((mission) => !mission.mine)
         .filter((mission) => taskFilter === 'all' || mission.type === taskFilter)
         .map((mission) => {
-          const distanceNm = distanceTo(getCoords(zoneById.get(mission.zoneId)));
+          const distanceNm = distanceTo(getCoords(isBuildMission(mission.type)
+            ? findBuildAirport(mission.zoneId)
+            : zoneById.get(mission.zoneId)));
           if (distanceNm != null && distanceNm > radiusNm) return null;
           return { kind: 'hidc', mission, distanceNm };
         })
@@ -597,6 +619,7 @@ export default function MapOperationsPanel({
     radiusNm,
     taskFilter,
     hidcMissions,
+    airports,
   ]);
 
   const logisticRows = useMemo(() => {
@@ -953,7 +976,7 @@ export default function MapOperationsPanel({
                 assignment={assignment}
                 busy={missionBusyId === assignment.id}
                 onAbandon={handleAbandonMission}
-                onSelectZone={onSelectZone}
+                onSelectZone={() => selectMissionPlace(assignment)}
               />
             ))}
             {(myMissions?.active || []).length === 0 && <HidcMissionResult entry={myMissions?.recent?.[0]} />}
@@ -997,7 +1020,7 @@ export default function MapOperationsPanel({
                     blockedReason={missionBlockedReason}
                     busy={missionBusyId === row.mission.id}
                     onAccept={handleAcceptMission}
-                    onSelectZone={onSelectZone}
+                    onSelectZone={() => selectMissionPlace(row.mission)}
                   />
                 );
               }

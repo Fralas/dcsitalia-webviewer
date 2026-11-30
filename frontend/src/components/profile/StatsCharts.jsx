@@ -288,7 +288,7 @@ export function TheatreSplit({ theatres }) {
   );
 }
 
-/* ------------------------------------------------------------ aircraft & weapons */
+/* ------------------------------------------------------------ aircraft */
 
 export function AircraftTable({ aircraft }) {
   const list = (aircraft || []).filter((a) => a.sec > 0);
@@ -319,45 +319,6 @@ export function AircraftTable({ aircraft }) {
               {hasDeaths && <td className="is-num">{a.deaths ? nf(a.kills / a.deaths, 1) : nf(a.kills)}</td>}
             </tr>
           ))}
-        </tbody>
-      </table>
-    </Panel>
-  );
-}
-
-const weaponName = (w) => String(w || '?').replace(/_/g, '-');
-
-export function WeaponsTable({ weapons }) {
-  const list = weapons || [];
-  if (list.length === 0) return null;
-  const hasKills = list.some((w) => w.kills != null);
-
-  return (
-    <Panel>
-      <table className="pf-table">
-        <thead>
-          <tr>
-            <th>Precisione</th>
-            <th className="is-num">Colpi</th>
-            <th className="is-num">A segno</th>
-            {hasKills && <th className="is-num">Kill</th>}
-          </tr>
-        </thead>
-        <tbody>
-          {list.map((w) => {
-            const rate = w.shots ? Math.min(100, Math.round((w.hits / w.shots) * 100)) : 0;
-            return (
-              <tr key={w.weapon}>
-                <td>
-                  <span className="pf-table__name">{weaponName(w.weapon)}<small>{rate}%</small></span>
-                  <span className="pf-bars__track is-rate"><span style={{ width: `${rate}%` }} /></span>
-                </td>
-                <td className="is-num">{nf(w.shots)}</td>
-                <td className="is-num">{nf(w.hits)}</td>
-                {hasKills && <td className="is-num">{nf(w.kills)}</td>}
-              </tr>
-            );
-          })}
         </tbody>
       </table>
     </Panel>

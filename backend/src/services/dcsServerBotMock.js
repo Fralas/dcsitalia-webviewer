@@ -26,7 +26,6 @@ const KILLERS = [
   ['SA-11 Buk LN 9A310M1', 'Ground Units', null], ['ZSU-23-4 Shilka', 'Ground Units', null],
   ['MiG-29S', 'Airplanes', null], ['F-16C_50', 'Airplanes', 'Viper'], ['Tor 9A331', 'Ground Units', null],
 ];
-const WEAPONS = ['AIM_120C', 'AIM_9X', 'GBU_12', 'AGM_65D', 'Mk_82', 'M151 HE'];
 const THEATRES = ['Caucasus', 'Syria', 'PersianGulf', 'Kola'];
 const TANKER_TYPES =['KC135MPRS', 'KC130', 'S3BTanker', 'KC-135'];
 const FAKE_PILOTS = [
@@ -72,11 +71,6 @@ function mockEntry(discordId, name) {
     .sort((a, b) => b.count - a.count).slice(0, 5);
   const nemeses = KILLERS.map(([type, category, player]) => ({ type, category, player, count: int(rand, 1, 9) }))
     .sort((a, b) => b.count - a.count).slice(0, 3);
-  const weapons = WEAPONS.map((weapon) => {
-    const shots = int(rand, 4, 90);
-    const hits = Math.round(shots * (0.25 + rand() * 0.6));
-    return { weapon, shots, hits, kills: Math.round(hits * (0.3 + rand() * 0.5)) };
-  }).sort((a, b) => b.shots - a.shots);
   const byTanker = TANKER_TYPES.slice(0, int(rand, 2, TANKER_TYPES.length)).map((tanker) => {
     const n = int(rand, 2, 18);
     return {
@@ -193,7 +187,6 @@ function mockEntry(discordId, name) {
       ...deathsBy,
     },
     aircraft,
-    weapons,
     targets,
     nemeses,
     refueling: {

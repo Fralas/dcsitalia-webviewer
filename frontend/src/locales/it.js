@@ -1284,9 +1284,16 @@ export default {
             DEAD: 'Distruggi l\'artiglieria contraerea (AAA) schierata nella zona.',
             CAS: 'Supporto aereo ravvicinato: elimina le forze di terra nemiche nella zona.',
             LOGISTICS: 'Zona libera: porta truppe e rifornimenti per conquistarla.',
+            ADVBASE: 'Costruisci l\'Advanced Base: porta in aeroporto 2 HEMTT, 4 P20, 1 ADVC e 1 cassa TRUNKS.',
+            HUB: 'Trasforma l\'Advanced Base in Logi HUB: consegna in aeroporto le casse TRUNKS e le casse di produzione richieste.',
           },
           abandonShort: 'Abbandona',
           logisticsShort: 'LOG',
+          buildType: {
+            ADVBASE: 'ADV BASE',
+            HUB: 'LOGI HUB',
+          },
+          buildChecking: 'Tempo scaduto: verifica della costruzione in corso',
           accept: 'Accetta',
           abandon: 'Abbandona missione',
           inProgress: 'In corso',
@@ -1304,7 +1311,10 @@ export default {
             expiredNoFlight: '{{type}} Zona {{number}} scaduta: nessun volo registrato',
             cancelled: '{{type}} Zona {{number}} annullata',
             capCompleted: 'CAP {{place}} completata: +{{xp}} XP',
-            capFailed: 'CAP {{place}} fallita: meno di {{required}} min in volo nell\'area'
+            capFailed: 'CAP {{place}} fallita: meno di {{required}} min in volo nell\'area',
+            buildCompleted: '{{type}} {{place}} completata: +{{xp}} XP',
+            buildExpired: '{{type}} {{place}} scaduta',
+            buildCancelled: '{{type}} {{place}} annullata'
           }
         },
         cargo: {

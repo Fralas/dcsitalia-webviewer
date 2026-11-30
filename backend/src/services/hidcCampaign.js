@@ -26,6 +26,7 @@ import { DOC, loadJson, saveJson } from '../db/jsonStore.js';
 import { optionalPath } from '../config/envPaths.js';
 import * as discordAuth from './discordAuth.js';
 import { createHidcMissions } from './hidcMissions.js';
+import { mergeHistory } from './hidcMissionHistory.js';
 import { createHidcAirLift, AIRLIFT_AIRCRAFT } from './hidcAirLift.js';
 import { PILOT_ASSET_UNLOCKS } from '../config/pilotUnlocks.config.js';
 import { createHidcCargoMissions, readDeliveriesFile } from './hidcCargoMissions.js';
@@ -125,6 +126,9 @@ export function createHidcCampaign(deps) {
     // CAP mission (DCORE DBRIDGE_Cap.lua): RED aircraft in the active area, cumulative time in area per UCID.
     capStatus: optionalPath('HIDC_CAP_STATUS_FILE')
       || (dbridgeDir ? path.join(dbridgeDir, 'Export_CAP_Status.json') : null),
+    // ADVBASE / HUB missions (DCORE DMAS_AdvanceBase.lua): build status of each Advanced Base and LOGI HUB.
+    buildStatus: optionalPath('HIDC_BUILD_STATUS_FILE')
+      || (dcoreSrcDir ? path.join(dcoreSrcDir, 'DMAS', 'AdvanceBase_Status.json') : null),
     airlift: optionalPath('HIDC_AIRLIFT_STATE_FILE')
       || (dbridgeDir ? path.join(dbridgeDir, 'Export_AirLift.json') : null),
     // Production crates delivered at BLUE airports (DCORE DWAREHOUSE), for the "Trasporto cargo" missions.
@@ -394,7 +398,6 @@ export function createHidcCampaign(deps) {
         nemeses: entry.nemeses || [],
         refueling: entry.refueling || null,
         aircraft: entry.aircraft.slice(0, 8),
-        weapons: entry.weapons.slice(0, 8),
         traps: entry.traps,
         sorties: entry.sorties || [],
         activity: entry.activity || {},
@@ -1131,6 +1134,7 @@ export function createHidcCampaign(deps) {
     getZones: () => (typeof deps.getZones === 'function' ? deps.getZones() : []),
     readFocus: () => readJsonFile(files.focus, null),
     readCapStatus: () => readJsonFile(files.capStatus, null),
+    readBuildStatus: () => readJsonFile(files.buildStatus, null),
     ucidsFor,
     requirePilot: (user, minLevel, action) => requirePilot(user, minLevel, action),
     flewSince,
@@ -1243,6 +1247,7 @@ export function createHidcCampaign(deps) {
       rules: stats.rules,
       combat: pilot.combat || null,
       cargo: pilot.link ? cargoForUcids(ucids) : null,
+      missionHistory: mergeHistory(missions.historyFor(user.id), cargo.historyFor(user.id)),
       botAvailable: Boolean(botToken) && !serverBot,
       // DCSSB_MOCK: the profile also fills the patch grid with catalog patches to preview the layout.
       mock: Boolean(serverBot?.mock),
