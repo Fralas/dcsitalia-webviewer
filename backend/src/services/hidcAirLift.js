@@ -2,8 +2,8 @@
  * HIDC AI logistics missions (tab Logistica): a pilot orders an AI CH-47 or C-130 to move munitions
  * from one BLUE airport's warehouse to another, paying BLUE points.
  *
- *   - CH-47 from level HIDC_AIRLIFT_CH47_MIN_LEVEL (6), airports + heliports/FARPs
- *   - C-130 from level HIDC_AIRLIFT_C130_MIN_LEVEL (25), airports with a runway only
+ *   - CH-47 from level HIDC_AIRLIFT_CH47_MIN_LEVEL (12), airports + heliports/FARPs
+ *   - C-130 from level HIDC_AIRLIFT_C130_MIN_LEVEL (50), airports with a runway only
  *   - cost = aircraft base + HIDC_AIRLIFT_COST_PER_UNIT per munition carried; no cap on the load
  *
  * The order goes to DCS through the DBRIDGE queue (type "ai_airlift"): DCORE DBRIDGE_AirLift.lua re-checks stock
@@ -29,7 +29,7 @@ export const AIRLIFT_AIRCRAFT = Object.freeze({
   CH47: Object.freeze({
     key: 'CH47',
     label: 'CH-47F Chinook',
-    minLevel: envInt('HIDC_AIRLIFT_CH47_MIN_LEVEL', 6),
+    minLevel: envInt('HIDC_AIRLIFT_CH47_MIN_LEVEL', 12),
     baseCost: envInt('HIDC_AIRLIFT_CH47_BASE_COST', 50),
     runwayOnly: false,
     // Cruise speed of the AI (DCORE DBRIDGE_Config.lua airlift.aircraft.CH47.speed_kmh): route time estimate on the site.
@@ -38,7 +38,7 @@ export const AIRLIFT_AIRCRAFT = Object.freeze({
   C130: Object.freeze({
     key: 'C130',
     label: 'C-130J-30 Super Hercules',
-    minLevel: envInt('HIDC_AIRLIFT_C130_MIN_LEVEL', 25),
+    minLevel: envInt('HIDC_AIRLIFT_C130_MIN_LEVEL', 50),
     baseCost: envInt('HIDC_AIRLIFT_C130_BASE_COST', 120),
     runwayOnly: true,
     speedKmh: 500,

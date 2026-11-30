@@ -47,7 +47,7 @@ function envIntOrZero(name, fallback) {
 
 // Region votes: open by themselves after each conquest, or started by a pilot (see tickVotes / startVote).
 export const VOTE_RULES = Object.freeze({
-  minStartLevel: envIntOrZero('HIDC_VOTE_MIN_LEVEL', 5),
+  minStartLevel: envIntOrZero('HIDC_VOTE_MIN_LEVEL', 10),
   minVoterLevel: envIntOrZero('HIDC_VOTE_MIN_VOTER_LEVEL', 0),
   // After a pilot-started round, wait this long before another one can be started.
   cooldownMs: envIntOrZero('HIDC_VOTE_COOLDOWN_MIN', 60) * 60 * 1000,
@@ -63,7 +63,7 @@ export const VOTE_RULES = Object.freeze({
 
 const HISTORY_LIMIT = 20;
 
-// Test only: force a pilot level per Discord id, "id:level,id:level" (e.g. to try the C-130 at level 25).
+// Test only: force a pilot level per Discord id, "id:level,id:level" (e.g. to try the C-130 at level 50).
 // Ignored in production.
 const LEVEL_OVERRIDES = process.env.NODE_ENV === 'production'
   ? new Map()
@@ -797,12 +797,14 @@ export function createHidcCampaign(deps) {
     return requirePilot(user, entry.level, `usare ${entry.label}`);
   }
 
-  // Effective site level per UCID -> DCORE (in-game marker / slot unlocks use max(DCORE, site)).
+  // Effective site level per UCID -> DCORE (the only level DCORE uses for in-game unlocks).
   let webLevelsSignature = '';
   function writeWebLevels() {
     const target = files.webLevels;
     if (!target || !fs.existsSync(path.dirname(target))) return;
     const stats = readStats();
+    // Source not ready (DCSServerBot snapshot / stats file): keep the last export instead of zeroing everyone.
+    if (!stats.available) return;
     const levels = {};
     const add = (discordId, ucids) => {
       const pilot = pilotForUser(discordId, stats);

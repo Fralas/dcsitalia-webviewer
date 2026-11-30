@@ -71,7 +71,7 @@ export default function HidcAirliftPanel({ airlift, onAirliftChange, onFocusPoin
   const me = airlift?.me || null;
   const aircraft = airlift?.rules?.aircraft || [];
   const anyUnlocked = aircraft.some((entry) => entry.unlocked);
-  const minLevel = aircraft.length ? Math.min(...aircraft.map((entry) => entry.minLevel)) : 6;
+  const minLevel = aircraft.length ? Math.min(...aircraft.map((entry) => entry.minLevel)) : 12;
   const blockedReason = !me
     ? t('map.rightPanel.ops.missions.loginRequired')
     : !me.linked

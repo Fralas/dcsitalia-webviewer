@@ -186,7 +186,7 @@ export default function HidcRegionVotePanel({ campaign, onCampaignChange, langua
   let startBlocked = '';
   if (!me) startBlocked = t.login;
   else if (!me.linked) startBlocked = t.link;
-  else if (!me.startLevelOk) startBlocked = t.startLevel(rules?.minStartLevel ?? 5, me.level);
+  else if (!me.startLevelOk) startBlocked = t.startLevel(rules?.minStartLevel ?? 10, me.level);
   else if (me.startCooldownUntil) startBlocked = t.cooldown(Math.max(1, Math.ceil((me.startCooldownUntil - now) / 60000)));
 
   const submit = async () => {
