@@ -20,3 +20,76 @@
   line-height: 1;
   white-space: nowrap;
 }
+
+button.hidc-elint-labels__item {
+  margin: 0;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+button.hidc-elint-labels__item:hover,
+button.hidc-elint-labels__item--selected {
+  z-index: 1;
+  background: rgba(220, 38, 38, 0.8);
+  color: #fff;
+}
+
+.hidc-elint-popup {
+  position: absolute;
+  z-index: 2;
+  box-sizing: border-box;
+  width: 290px;
+  padding: 8px;
+  transform: translate(-50%, calc(-100% - 12px));
+  border: 1px solid rgba(239, 68, 68, 0.5);
+  border-radius: 8px;
+  background: rgba(15, 15, 15, 0.94);
+  color: #fff;
+  font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  font-size: 11px;
+  pointer-events: auto;
+}
+
+.hidc-elint-popup--below {
+  transform: translate(-50%, 12px);
+}
+
+.hidc-elint-popup__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px 4px;
+  color: #f87171;
+}
+
+.hidc-elint-popup__head button {
+  padding: 4px;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.hidc-elint-popup__row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 4px;
+  border-radius: 4px;
+  text-align: left;
+}
+
+.hidc-elint-popup__row:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.hidc-elint-popup__format {
+  flex: 0 0 34px;
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.hidc-elint-popup__value {
+  flex: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

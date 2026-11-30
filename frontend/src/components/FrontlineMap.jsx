@@ -2603,7 +2603,7 @@ function FlatMapView({
         <FlatMapSpawnClickHandler active={placementActive} onPlace={onPlacementPlace} />
       </MapContainer>
       <HidcMapAirportHoverPointer map={leafletMap} airport={hoveredAirport} engine="leaflet" />
-      <HidcMapElintLabels map={leafletMap} contacts={elintContacts} engine="leaflet" />
+      <HidcMapElintLabels map={leafletMap} contacts={elintContacts} engine="leaflet" language={language} />
       <HidcMapZoneNumberLabels
         map={leafletMap}
         engine="leaflet"
@@ -5422,7 +5422,7 @@ function MapLibreFlatMapView({
           onFrontStats={onHidcFrontStats}
         />
       )}
-      <HidcMapElintLabels map={mapInstance} contacts={elintContacts} />
+      <HidcMapElintLabels map={mapInstance} contacts={elintContacts} language={language} />
       <HidcMapZoneNumberLabels
         map={mapInstance}
         zones={zones}
