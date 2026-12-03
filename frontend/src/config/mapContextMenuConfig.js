@@ -123,6 +123,7 @@ export const MAP_CONTEXT_MENU_ROOT = {
       children: [
         { id: 'bomb', label: 'BOMB', subtitle: 'F117', icon: 'bomb', action: { type: 'mark-attack', keyword: 'BOMB' } },
         { id: 'cruise', label: 'CRUISE', subtitle: 'B-52 CRUISE', icon: 'rocket', action: { type: 'mark-attack', keyword: 'CRUISE' } },
+        { id: 'strike', label: 'STRIKE', subtitle: 'F/A-18 CRUISE', icon: 'rocket', action: { type: 'mark-attack', keyword: 'STRIKE' } },
         { id: 'ship', label: 'SHIP', subtitle: 'NAVAL ATTACK', icon: 'anchor', action: { type: 'mark-attack', keyword: 'SHIP' } },
       ],
     },

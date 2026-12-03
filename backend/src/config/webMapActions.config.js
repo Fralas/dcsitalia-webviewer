@@ -42,6 +42,7 @@ export const WEB_MAP_ACTION_OPTIONS = [
 
   { type: 'mark_attack', keyword: 'BOMB', label: 'BOMB', cost: null },
   { type: 'mark_attack', keyword: 'CRUISE', label: 'CRUISE', cost: null },
+  { type: 'mark_attack', keyword: 'STRIKE', label: 'STRIKE', cost: null },
   { type: 'mark_attack', keyword: 'SHIP', label: 'SHIP', cost: null },
 
   { type: 'logi_supply', keyword: 'ADV', label: 'ADV', cost: null },

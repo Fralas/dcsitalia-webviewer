@@ -13,6 +13,7 @@ const MENU_ACTION_UNLOCK_KEYS = Object.freeze({
   'air-asset:ASW': 'asw',
   'mark-attack:BOMB': 'bomb',
   'mark-attack:CRUISE': 'cruise',
+  'mark-attack:STRIKE': 'strike',
   'mark-attack:SHIP': 'ship',
   'tanker:BOOM': 'tanker',
   'tanker:BASKET': 'tanker',

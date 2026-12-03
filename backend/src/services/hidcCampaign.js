@@ -64,7 +64,7 @@ export const VOTE_RULES = Object.freeze({
 
 const HISTORY_LIMIT = 20;
 
-// Test only: force a pilot level per Discord id, "id:level,id:level" (e.g. to try the C-130 at level 50).
+// Test only: force a pilot level per Discord id, "id:level,id:level" (e.g. to try the C-130 at level 70).
 // Ignored in production.
 const LEVEL_OVERRIDES = process.env.NODE_ENV === 'production'
   ? new Map()
