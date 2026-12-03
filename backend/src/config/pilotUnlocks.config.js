@@ -18,11 +18,12 @@ export const PILOT_ASSET_UNLOCKS = Object.freeze([
   { key: 'drone', level: 30, label: 'DRONE', group: 'Air asset', detail: 'MQ-9' },
   { key: 'elint', level: 40, label: 'ELINT', group: 'Air asset', detail: 'C-130' },
   { key: 'strike', level: 50, label: 'STRIKE', group: 'Mark attack', detail: 'F/A-18' },
-  { key: 'ewar', level: 60, label: 'EWAR', group: 'Air asset', detail: 'F-18C' },
-  // 70: airlift C-130 (site-only, HIDC_AIRLIFT_C130_MIN_LEVEL in services/hidcAirLift.js)
-  { key: 'cruise', level: 80, label: 'CRUISE', group: 'Mark attack', detail: 'B-52' },
-  { key: 'asw', level: 90, label: 'ASW', group: 'Air asset', detail: 'Anti-sub' },
-  { key: 'ship', level: 100, label: 'SHIP', group: 'Mark attack', detail: 'Strike Tomahawk' },
+  { key: 'jstar', level: 60, label: 'JSTAR', group: 'Air asset', detail: 'C-130' },
+  { key: 'ewar', level: 70, label: 'EWAR', group: 'Air asset', detail: 'F-18C' },
+  // 80: airlift C-130 (site-only, HIDC_AIRLIFT_C130_MIN_LEVEL in services/hidcAirLift.js)
+  { key: 'cruise', level: 90, label: 'CRUISE', group: 'Mark attack', detail: 'B-52' },
+  { key: 'asw', level: 100, label: 'ASW', group: 'Air asset', detail: 'Anti-sub' },
+  { key: 'ship', level: 110, label: 'SHIP', group: 'Mark attack', detail: 'Strike Tomahawk' },
 ].map((entry) => Object.freeze(entry)));
 
 /** Map right-click actions and tanker spawns -> unlock key (null = no level requirement). */
@@ -32,6 +33,7 @@ const WEB_ACTION_UNLOCK_KEYS = Object.freeze({
   'air_asset:DRONE': 'drone',
   'air_asset:EWAR': 'ewar',
   'air_asset:ELINT': 'elint',
+  'air_asset:JSTAR': 'jstar',
   'air_asset:ASW': 'asw',
   'mark_attack:BOMB': 'bomb',
   'mark_attack:CRUISE': 'cruise',

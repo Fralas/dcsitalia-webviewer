@@ -629,6 +629,7 @@ const SPAWN_BANNER_DISPLAY_NAMES = {
   L118: 'L118',
   TACAN: 'TACAN',
   MORTAR_DBUILD: 'MORTAR DBUILD',
+  L118_DBUILD: 'L118 DBUILD',
   EWR_DBUILD: 'EWR DBUILD',
   NASAMS_DBUILD: 'NASAMS DBUILD',
   RAPIER_DBUILD: 'RAPIER DBUILD',
@@ -746,14 +747,14 @@ const SPAWN_MENU_SECTIONS = [
     titleKey: 'lidc.map.airportWizard.spawn.deployables',
     kindKey: 'lidc.map.airportWizard.spawn.kindCrate',
     spawnType: 'crate_spawn',
-    keywords: ['HMMWV', 'TOW', 'L118', 'TACAN'],
+    keywords: ['HMMWV', 'TOW', 'TACAN'],
   },
   {
     id: 'dbuildBundles',
     titleKey: 'lidc.map.airportWizard.spawn.dbuildBundles',
     kindKey: 'lidc.map.airportWizard.spawn.kindBundle',
     spawnType: 'crate_bundle',
-    keywords: ['MORTAR_DBUILD', 'EWR_DBUILD', 'NASAMS_DBUILD', 'RAPIER_DBUILD', 'FARP_DBUILD'],
+    keywords: ['MORTAR_DBUILD', 'L118_DBUILD', 'EWR_DBUILD', 'NASAMS_DBUILD', 'RAPIER_DBUILD', 'FARP_DBUILD'],
   },
 ];
 

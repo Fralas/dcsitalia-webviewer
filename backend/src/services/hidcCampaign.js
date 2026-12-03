@@ -64,7 +64,7 @@ export const VOTE_RULES = Object.freeze({
 
 const HISTORY_LIMIT = 20;
 
-// Test only: force a pilot level per Discord id, "id:level,id:level" (e.g. to try the C-130 at level 70).
+// Test only: force a pilot level per Discord id, "id:level,id:level" (e.g. to try the C-130 at level 80).
 // Ignored in production.
 const LEVEL_OVERRIDES = process.env.NODE_ENV === 'production'
   ? new Map()
@@ -149,7 +149,7 @@ export function createHidcCampaign(deps) {
   const botRules = {
     xp_per_flight_minute: envIntOrZero('HIDC_XP_PER_MINUTE', 1),
     xp_per_sortie: envIntOrZero('HIDC_XP_PER_SORTIE', 10),
-    level_max: envInt('HIDC_LEVEL_MAX', 100),
+    level_max: envInt('HIDC_LEVEL_MAX', 110),
     level_xp_base: envInt('HIDC_LEVEL_XP_BASE', 60),
     level_xp_exp: Number.parseFloat(process.env.HIDC_LEVEL_XP_EXP) > 0 ? Number.parseFloat(process.env.HIDC_LEVEL_XP_EXP) : 1,
     source: 'dcsserverbot',

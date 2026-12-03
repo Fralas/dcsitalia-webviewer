@@ -1,5 +1,5 @@
 /**
- * HIDC pilot ranks for levels 0-100 (DBRIDGE_Pilots.lua levels, 0-based).
+ * HIDC pilot ranks for levels 0-110 (DBRIDGE_Pilots.lua levels, 0-based).
  * Officer ladder of the Aeronautica Militare; each rank spans several levels shown with a
  * roman numeral step (Capitano I ... Capitano IX). Insignia drives the SVG badge:
  *   stripes = sleeve "binari" (thin / thick), stars + greca = general officers.
@@ -18,11 +18,12 @@ export const PILOT_RANK_TIERS = Object.freeze([
   { key: 'generale-brigata', from: 65, to: 74, name: 'Generale di Brigata Aerea', short: 'Gen.B.A.', metal: 'gold', insignia: { greca: true, stars: 1 } },
   { key: 'generale-divisione', from: 75, to: 84, name: 'Generale di Divisione Aerea', short: 'Gen.D.A.', metal: 'gold', insignia: { greca: true, stars: 2 } },
   { key: 'generale-squadra', from: 85, to: 94, name: 'Generale di Squadra Aerea', short: 'Gen.S.A.', metal: 'gold', insignia: { greca: true, stars: 3 } },
-  { key: 'generale-squadra-is', from: 95, to: 99, name: 'Generale di Squadra Aerea con incarichi speciali', short: 'Gen.S.A. (i.s.)', metal: 'gold', insignia: { greca: true, stars: 4 } },
-  { key: 'csma', from: 100, to: 100, name: "Capo di Stato Maggiore dell'Aeronautica", short: 'C.S.M.A.', metal: 'gold', insignia: { greca: true, stars: 4, crown: true } },
+  { key: 'generale-squadra-is', from: 95, to: 104, name: 'Generale di Squadra Aerea con incarichi speciali', short: 'Gen.S.A. (i.s.)', metal: 'gold', insignia: { greca: true, stars: 4 } },
+  { key: 'csma', from: 105, to: 110, name: "Capo di Stato Maggiore dell'Aeronautica", short: 'C.S.M.A.', metal: 'gold', insignia: { greca: true, stars: 4, crown: true } },
 ]);
 
-export const PILOT_MAX_LEVEL = 100;
+// Allineato a DCORE DBRIDGE_Config.pilots.level_max e HIDC_LEVEL_MAX (SHIP sblocca a 110).
+export const PILOT_MAX_LEVEL = 110;
 
 const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
 

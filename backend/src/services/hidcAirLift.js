@@ -3,7 +3,7 @@
  * from one BLUE airport's warehouse to another, paying BLUE points.
  *
  *   - CH-47 from level HIDC_AIRLIFT_CH47_MIN_LEVEL (12), airports + heliports/FARPs
- *   - C-130 from level HIDC_AIRLIFT_C130_MIN_LEVEL (70, between EWAR and CRUISE), airports with a runway only
+ *   - C-130 from level HIDC_AIRLIFT_C130_MIN_LEVEL (80, between EWAR and CRUISE), airports with a runway only
  *   - cost = aircraft base + HIDC_AIRLIFT_COST_PER_UNIT per munition carried; no cap on the load
  *
  * The order goes to DCS through the DBRIDGE queue (type "ai_airlift"): DCORE DBRIDGE_AirLift.lua re-checks stock
@@ -38,7 +38,7 @@ export const AIRLIFT_AIRCRAFT = Object.freeze({
   C130: Object.freeze({
     key: 'C130',
     label: 'C-130J-30 Super Hercules',
-    minLevel: envInt('HIDC_AIRLIFT_C130_MIN_LEVEL', 70),
+    minLevel: envInt('HIDC_AIRLIFT_C130_MIN_LEVEL', 80),
     baseCost: envInt('HIDC_AIRLIFT_C130_BASE_COST', 120),
     runwayOnly: true,
     speedKmh: 500,

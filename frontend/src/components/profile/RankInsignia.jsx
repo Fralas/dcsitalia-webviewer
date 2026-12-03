@@ -71,7 +71,7 @@ function InsigniaMark({ insignia, fill }) {
 }
 
 /**
- * Flat rank badge for a pilot level (0-100): thin ring, pilot wings, rank insignia, step ticks.
+ * Flat rank badge for a pilot level (0-110): thin ring, pilot wings, rank insignia, step ticks.
  * Single tint per rank family (steel / bronze / silver / gold), no gradients or glow.
  */
 export default function RankInsignia({ level = 0, size = 96, className = '', title }) {

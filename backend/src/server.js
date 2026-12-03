@@ -212,7 +212,6 @@ const WEB_CRATE_OPTIONS = [
   { keyword: 'TRUNKS', label: 'TRUNKS', cost: 20, group: 'build' },
   { keyword: 'HMMWV', label: 'HMMWV', cost: 40, group: 'deployables' },
   { keyword: 'TOW', label: 'TOW', cost: 45, group: 'deployables' },
-  { keyword: 'L118', label: 'L118', cost: 30, group: 'deployables' },
   { keyword: 'TACAN', label: 'TACAN', cost: 50, group: 'deployables' },
 ];
 const WEB_INFANTRY_KEYWORDS = new Set(WEB_INFANTRY_OPTIONS.map((o) => o.keyword));
@@ -253,6 +252,16 @@ const DBUILD_CATALOG = [
     keyword: 'MORTAR',
     section: 'defence',
     required_categories: { AMMO: 2 },
+    category_order: ['AMMO'],
+    dismantle_supported: true,
+    build_radius_m: 80,
+  },
+  {
+    id: 'l118',
+    label: 'L118',
+    keyword: 'L118',
+    section: 'defence',
+    required_categories: { AMMO: 5 },
     category_order: ['AMMO'],
     dismantle_supported: true,
     build_radius_m: 80,
@@ -651,6 +660,7 @@ const SPAWN_FEED_LABELS = {
   L118: 'L118',
   TACAN: 'TACAN',
   MORTAR_DBUILD: 'MORTAR DBUILD',
+  L118_DBUILD: 'L118 DBUILD',
   EWR_DBUILD: 'EWR DBUILD',
   NASAMS_DBUILD: 'NASAMS DBUILD',
   RAPIER_DBUILD: 'RAPIER DBUILD',
