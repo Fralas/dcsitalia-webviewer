@@ -1288,6 +1288,7 @@ export default {
             HUB: 'Trasforma l\'Advanced Base in Logi HUB: consegna in aeroporto le casse TRUNKS e le casse di produzione richieste.',
             BOARD: 'Nave sconosciuta (cerchio viola): fermala con un elicottero entro 2 NM e sbarca sul ponte gli Assaulters (marker INF ASSAULTERS). Se compaiono barchine armate, è ostile.',
             RIG: 'Oil rig in mano nemica: elimina i difensori e sbarca truppe BLUE sulla piattaforma per conquistarla.',
+            BAI: 'Convoglio RED in movimento: distruggilo prima che arrivi a destinazione.',
             PP: 'Costruisci il Production Point: porta nella zona le casse richieste (AMMO e BUILD), senza nemici dentro.',
           },
           abandonShort: 'Abbandona',
@@ -1300,6 +1301,12 @@ export default {
           rigName: 'Oil Rig {{number}}',
           ppName: 'PP {{number}}',
           rigChecking: 'Tempo scaduto: verifica della conquista in corso',
+          convoy: {
+            attack: 'Convoglio d\'attacco → {{target}}',
+            recapture: 'Convoglio di riconquista → {{target}}',
+            sam_repair: 'Convoglio SAM repair → {{target}}',
+            unknown: 'Convoglio → {{target}}',
+          },
           buildType: {
             ADVBASE: 'ADV BASE',
             HUB: 'LOGI HUB',
@@ -1334,7 +1341,12 @@ export default {
             rigCompleted: 'Conquista {{place}} completata: +{{xp}} XP',
             rigExpired: 'Conquista {{place}} scaduta',
             rigExpiredNoFlight: 'Conquista {{place}} scaduta: nessun volo registrato',
-            rigCancelled: 'Conquista {{place}} annullata'
+            rigCancelled: 'Conquista {{place}} annullata',
+            baiCompleted: 'BAI {{place}} completata: +{{xp}} XP',
+            baiExpired: 'BAI {{place}} scaduta',
+            baiExpiredNoFlight: 'BAI {{place}} scaduta: nessun volo registrato',
+            baiCancelled: 'BAI {{place}} annullata: convoglio non più presente',
+            baiFailed: 'BAI {{place}} fallita: il convoglio è arrivato a destinazione'
           }
         },
         cargo: {

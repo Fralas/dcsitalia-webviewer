@@ -1288,6 +1288,7 @@ export default {
             HUB: 'Upgrade the Advanced Base to a Logi HUB: deliver the required TRUNKS and production crates to the airport.',
             BOARD: 'Unknown ship (purple circle): stop it with a helicopter within 2 NM and land the Assaulters (INF ASSAULTERS marker) on deck. If armed boats show up, it is hostile.',
             RIG: 'Enemy-held oil rig: take out the defenders and land BLUE troops on the platform to capture it.',
+            BAI: 'RED convoy on the move: destroy it before it reaches its destination.',
             PP: 'Build the Production Point: bring the required crates (AMMO and BUILD) into the zone, with no enemies inside.',
           },
           abandonShort: 'Abandon',
@@ -1300,6 +1301,12 @@ export default {
           rigName: 'Oil Rig {{number}}',
           ppName: 'PP {{number}}',
           rigChecking: 'Time is up: checking the capture',
+          convoy: {
+            attack: 'Attack convoy → {{target}}',
+            recapture: 'Recapture convoy → {{target}}',
+            sam_repair: 'SAM repair convoy → {{target}}',
+            unknown: 'Convoy → {{target}}',
+          },
           buildType: {
             ADVBASE: 'ADV BASE',
             HUB: 'LOGI HUB',
@@ -1334,7 +1341,12 @@ export default {
             rigCompleted: 'Capture {{place}} completed: +{{xp}} XP',
             rigExpired: 'Capture {{place}} expired',
             rigExpiredNoFlight: 'Capture {{place}} expired: no flight recorded',
-            rigCancelled: 'Capture {{place}} cancelled'
+            rigCancelled: 'Capture {{place}} cancelled',
+            baiCompleted: 'BAI {{place}} completed: +{{xp}} XP',
+            baiExpired: 'BAI {{place}} expired',
+            baiExpiredNoFlight: 'BAI {{place}} expired: no flight recorded',
+            baiCancelled: 'BAI {{place}} cancelled: the convoy is gone',
+            baiFailed: 'BAI {{place}} failed: the convoy reached its destination'
           }
         },
         cargo: {

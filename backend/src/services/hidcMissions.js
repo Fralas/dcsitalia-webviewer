@@ -37,27 +37,38 @@
  * PP (DCORE DSCORE_Rigs.lua, DSCORE/Export_Production_Points.json): build a Production Point not built yet.
  * Worth the build XP, no flight needed (as ADVBASE / HUB). Complete when it turns built.
  *
- * BOARD, RIG and PP are "point" missions: zoneId = ship / zone name, lat/lon on the mission. All last 2 h
+ * BAI (DCORE DRED_GROUND GROUND.lua, DRED_GROUND/Export_Ground_Convoys.json): one mission per RED convoy on the move
+ * (kind attack / recapture / sam_repair, status "active"). Complete when the convoy is destroyed and the pilot flew;
+ * failed if it reaches its destination first. Export older than HIDC_BAI_STALE_MIN (DCS down): board left alone.
+ * zoneId = convoy group name, code = kind, target = destination zone; lat/lon follow the convoy (DCORE every ~10 min).
+ *
+ * BOARD, RIG, PP and BAI are "point" missions: zoneId = ship / zone / convoy name, lat/lon on the mission. All last 2 h
  * (HIDC_MISSION_DURATION_MIN). DCORE refreshes the rig zones a few at a time (5 every 5 min): HIDC_RIG_GRACE_MIN /
- * HIDC_PP_GRACE_MIN (default 0) keep RIG / PP open that long after the countdown for a late check. Cancelled if the point leaves its export for confirmMs (ship sunk or
- * arrived, PP region no longer active); with no data the board is left alone.
+ * HIDC_PP_GRACE_MIN (default 0) keep RIG / PP open that long after the countdown for a late check. Cancelled if the
+ * point leaves its export for confirmMs (ship sunk or arrived, PP region no longer active, DCS restarted); with no data
+ * the board is left alone.
  */
 import crypto from 'crypto';
 import { DOC, loadJson, saveJson } from '../db/jsonStore.js';
 import { trimHistory } from './hidcMissionHistory.js';
 
-export const MISSION_TYPES = Object.freeze(['CAP', 'SEAD', 'DEAD', 'CAS', 'LOGISTICS', 'ADVBASE', 'HUB', 'PP', 'RIG', 'BOARD']);
+export const MISSION_TYPES = Object.freeze(['CAP', 'SEAD', 'DEAD', 'CAS', 'BAI', 'LOGISTICS', 'ADVBASE', 'HUB', 'PP', 'RIG', 'BOARD']);
 
 const BUILD_TYPES = new Set(['ADVBASE', 'HUB']);
-const POINT_TYPES = new Set(['BOARD', 'RIG', 'PP']);
+const POINT_TYPES = new Set(['BOARD', 'RIG', 'PP', 'BAI']);
 const TYPE_LABELS = {
   ADVBASE: 'Advanced Base', HUB: 'Logi HUB', BOARD: 'Abbordaggio', RIG: 'Conquista', PP: 'Costruzione',
 };
+const CONVOY_KINDS = Object.freeze(['attack', 'recapture', 'sam_repair']);
 
-/** "nave 03" for UNSV_CIVSHIP_03#000, "oil rig 03" for OR_03, "PP 012" for PP_012, otherwise the zone name. */
-function placeName(type, zoneId) {
+/**
+ * Place in the feed messages: "nave 03" for UNSV_CIVSHIP_03#000, "oil rig 03" for OR_03, "PP 012" for PP_012,
+ * "convoglio verso zone_113" for a BAI, otherwise the zone name.
+ */
+function placeName({ type, zoneId, target }) {
   const name = String(zoneId || '');
   const number = (pattern) => name.match(pattern)?.[1];
+  if (type === 'BAI') return target ? `convoglio verso ${target}` : 'convoglio';
   if (type === 'BOARD' && number(/CIVSHIP_(\d+)/i)) return `nave ${number(/CIVSHIP_(\d+)/i)}`;
   if (type === 'RIG' && number(/^OR_(\w+)/i)) return `oil rig ${number(/^OR_(\w+)/i)}`;
   if (type === 'PP' && number(/^PP_(\w+)/i)) return `PP ${number(/^PP_(\w+)/i)}`;
@@ -106,12 +117,18 @@ export const MISSION_RULES = Object.freeze({
     BOARD: Object.freeze({ graceMs: 0, requireFlight: null }),
     RIG: Object.freeze({ graceMs: envIntOrZero('HIDC_RIG_GRACE_MIN', 0) * 60 * 1000, requireFlight: null }),
     PP: Object.freeze({ graceMs: envIntOrZero('HIDC_PP_GRACE_MIN', 0) * 60 * 1000, requireFlight: 'build' }),
+    BAI: Object.freeze({ graceMs: 0, requireFlight: null }),
+  }),
+  bai: Object.freeze({
+    // GROUND.lua rewrites the convoy export on every event and every ~10 min (GROUND_CONVOY_POSITION_UPDATE_SEC = 610).
+    staleMs: envInt('HIDC_BAI_STALE_MIN', 25) * 60 * 1000,
   }),
   xp: Object.freeze({
     CAP: envIntOrZero('HIDC_MISSION_XP_CAP', 50),
     SEAD: envIntOrZero('HIDC_MISSION_XP_SEAD', 60),
     DEAD: envIntOrZero('HIDC_MISSION_XP_DEAD', 50),
     CAS: envIntOrZero('HIDC_MISSION_XP_CAS', 40),
+    BAI: envIntOrZero('HIDC_MISSION_XP_BAI', 60),
     LOGISTICS: LOGISTICS_XP,
     ADVBASE: envIntOrZero('HIDC_MISSION_XP_ADVBASE', BUILD_XP),
     HUB: envIntOrZero('HIDC_MISSION_XP_HUB', BUILD_XP),
@@ -237,6 +254,44 @@ function productionPoints(rows) {
   return points;
 }
 
+/** Convoy kind from DCORE, or from the group name (UNSV_G_ATTACK_, UNSV_G_RECAP_, UNSV_SAM_REPAIR_) on older exports. */
+function convoyKind(convoy) {
+  const kind = String(convoy?.kind || '').toLowerCase();
+  if (CONVOY_KINDS.includes(kind)) return kind;
+  const id = String(convoy?.convoy_id || '').toUpperCase();
+  if (id.includes('UNSV_G_ATTACK_')) return 'attack';
+  if (id.includes('UNSV_G_RECAP_')) return 'recapture';
+  if (id.includes('UNSV_SAM_REPAIR_')) return 'sam_repair';
+  return null;
+}
+
+/**
+ * RED convoys from DRED_GROUND: group name -> point, or null (file missing, being written or stale).
+ * open while on the move, done when destroyed, failed when it reached its destination.
+ */
+function convoyPoints(raw, now) {
+  if (!raw || typeof raw !== 'object' || !Array.isArray(raw.convoys)) return null;
+  const updatedMs = (Number(raw.updated_at) || 0) * 1000;
+  if (!updatedMs || now - updatedMs > MISSION_RULES.bai.staleMs) return null;
+  const convoys = new Map();
+  raw.convoys.forEach((convoy) => {
+    const name = String(convoy?.convoy_id || '');
+    const kind = convoyKind(convoy);
+    if (!name || !kind) return;
+    const status = String(convoy.status || '').toLowerCase();
+    convoys.set(name, {
+      open: status === 'active',
+      done: status === 'destroyed',
+      failed: status === 'arrived',
+      lat: finiteOrNull(convoy.position_lat),
+      lon: finiteOrNull(convoy.position_lon),
+      code: kind,
+      target: String(convoy.destination_zone || '') || null,
+    });
+  });
+  return convoys;
+}
+
 /** Copies the point position on a board entry or an assignment; true if it moved. */
 function followPoint(entry, point) {
   if (!point || point.lat == null || point.lon == null) return false;
@@ -267,6 +322,7 @@ function taskActive(type, zone) {
  * @param {() => object|null} [deps.readShipPositions]  DCORE DBRIDGE/Export_Ship_Positions.json
  * @param {() => Array|null} [deps.readOilRigs]  DCORE DSCORE/Export_Oil_Rigs.json
  * @param {() => Array} [deps.getProductionPoints]  DCORE Production Points (server.js normalized rows)
+ * @param {() => object|null} [deps.readConvoys]  DCORE DRED_GROUND/Export_Ground_Convoys.json
  * @param {(discordId: string) => string[]} [deps.ucidsFor]  DCS UCIDs linked to the Discord account
  * @param {(event: string, payload: object) => void} deps.emit
  * @param {(event: object) => void} [deps.pushFeed]
@@ -304,12 +360,13 @@ export function createHidcMissions(deps) {
     return buildsByName(typeof deps.readBuildStatus === 'function' ? deps.readBuildStatus() : null);
   }
 
-  /** Point missions by type: { BOARD, RIG, PP } -> Map name -> point, or null without data. */
+  /** Point missions by type: { BOARD, RIG, PP, BAI } -> Map name -> point, or null without data. */
   function readPoints(now) {
     return {
       BOARD: civShipPoints(typeof deps.readShipPositions === 'function' ? deps.readShipPositions() : null, now),
       RIG: oilRigPoints(typeof deps.readOilRigs === 'function' ? deps.readOilRigs() : null),
       PP: productionPoints(typeof deps.getProductionPoints === 'function' ? deps.getProductionPoints() : null),
+      BAI: convoyPoints(typeof deps.readConvoys === 'function' ? deps.readConvoys() : null, now),
     };
   }
 
@@ -362,7 +419,11 @@ export function createHidcMissions(deps) {
     wanted.forEach(({ zoneId, type, regions, code, point }) => {
       const id = `${zoneId}:${type}:${now}`;
       const mission = { id, zoneId, type, region: focus?.target || null, createdAt: now, ...(regions ? { regions } : {}), ...(code ? { code } : {}) };
-      if (point) followPoint(mission, point);
+      if (point) {
+        followPoint(mission, point);
+        if (point.code) mission.code = point.code;
+        if (point.target) mission.target = point.target;
+      }
       state.board[id] = mission;
       changed = true;
     });
@@ -448,8 +509,9 @@ export function createHidcMissions(deps) {
   }
 
   /**
-   * BOARD / RIG / PP: done when the point is seen done before the deadline (countdown + grace) and stays done for
-   * confirmMs, then XP once the pilot flew (PP: build rule). Gone from its export for confirmMs: cancelled.
+   * BOARD / RIG / PP / BAI: done when the point is seen done before the deadline (countdown + grace) and stays done
+   * for confirmMs, then XP once the pilot flew (PP: build rule). Gone from its export for confirmMs: cancelled.
+   * BAI convoy arrived at its destination first: failed.
    */
   function evaluatePoint(state, assignment, points, now) {
     const rules = MISSION_RULES.point[assignment.type];
@@ -464,6 +526,7 @@ export function createHidcMissions(deps) {
       } else {
         assignment.lostSeenAt = null;
         followPoint(assignment, point);
+        if (point.failed && !assignment.clearSeenAt) return close('failed', { reason: 'arrived' });
         if (!point.done) assignment.clearSeenAt = null; // not done (any more): export glitch
         // The point can come back done long after the deadline (site down): too late.
         else if (!assignment.clearSeenAt && now <= deadline) assignment.clearSeenAt = now;
@@ -559,7 +622,7 @@ export function createHidcMissions(deps) {
       deps.pushFeed?.({
         type: 'ato.mission.completed',
         title: 'Missione completata',
-        message: `${entry.pilotName || 'Un pilota'} ha completato ${TYPE_LABELS[entry.type] || entry.type} su ${placeName(entry.type, entry.zoneId)} (+${entry.xp} XP)`,
+        message: `${entry.pilotName || 'Un pilota'} ha completato ${TYPE_LABELS[entry.type] || entry.type} su ${placeName(entry)} (+${entry.xp} XP)`,
         actor: entry.pilotName || null,
         zone_id: entry.zoneId,
         metadata: { zone_id: entry.zoneId, type: entry.type, xp: entry.xp },
@@ -622,6 +685,7 @@ export function createHidcMissions(deps) {
       clearedAt: null,
     };
     if (mission.code) assignment.code = mission.code;
+    if (mission.target) assignment.target = mission.target;
     if (POINT_TYPES.has(mission.type)) followPoint(assignment, mission);
     if (mission.type === 'CAP') {
       assignment.regions = Array.isArray(mission.regions) ? mission.regions : [mission.zoneId];
@@ -635,7 +699,7 @@ export function createHidcMissions(deps) {
     deps.pushFeed?.({
       type: 'ato.mission.accepted',
       title: 'Missione accettata',
-      message: `${assignment.pilotName || 'Un pilota'} ha accettato ${TYPE_LABELS[assignment.type] || assignment.type} su ${placeName(assignment.type, assignment.zoneId)}`,
+      message: `${assignment.pilotName || 'Un pilota'} ha accettato ${TYPE_LABELS[assignment.type] || assignment.type} su ${placeName(assignment)}`,
       actor: assignment.pilotName,
       zone_id: assignment.zoneId,
       metadata: { zone_id: assignment.zoneId, type: assignment.type, expires_at: assignment.expiresAt },
@@ -678,6 +742,7 @@ export function createHidcMissions(deps) {
       // Task done in DCS, waiting for the pilot's flight to show up in the stats.
       awaitingFlight: Boolean(entry.clearedAt),
       ...(entry.code ? { code: entry.code } : {}),
+      ...(entry.target ? { target: entry.target } : {}),
       ...(POINT_TYPES.has(entry.type) ? { lat: entry.lat ?? null, lon: entry.lon ?? null } : {}),
       ...(entry.type === 'CAP'
         ? {
@@ -728,6 +793,7 @@ export function createHidcMissions(deps) {
           type: mission.type,
           ...(mission.regions ? { regions: mission.regions } : {}),
           ...(mission.code ? { code: mission.code } : {}),
+          ...(mission.target ? { target: mission.target } : {}),
           ...(POINT_TYPES.has(mission.type) ? { lat: mission.lat ?? null, lon: mission.lon ?? null } : {}),
           durationMin: Math.round(durationMsFor(mission.type) / 60000),
           xp: MISSION_RULES.xp[mission.type] || 0,

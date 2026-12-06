@@ -135,6 +135,9 @@ export function createHidcCampaign(deps) {
     // RIG missions (DCORE DSCORE_Rigs.lua): owner of each oil rig OR_XX.
     oilRigs: optionalPath('HIDC_OIL_RIGS_FILE')
       || (dcoreSrcDir ? path.join(dcoreSrcDir, 'DSCORE', 'Export_Oil_Rigs.json') : null),
+    // BAI missions (DCORE DRED_GROUND GROUND.lua): RED convoys on the move (attack, recapture, SAM repair).
+    convoys: optionalPath('HIDC_CONVOYS_FILE')
+      || (dcoreSrcDir ? path.join(dcoreSrcDir, 'DRED_GROUND', 'Export_Ground_Convoys.json') : null),
     airlift: optionalPath('HIDC_AIRLIFT_STATE_FILE')
       || (dbridgeDir ? path.join(dbridgeDir, 'Export_AirLift.json') : null),
     // Production crates delivered at BLUE airports (DCORE DWAREHOUSE), for the "Trasporto cargo" missions.
@@ -1143,6 +1146,7 @@ export function createHidcCampaign(deps) {
     readBuildStatus: () => readJsonFile(files.buildStatus, null),
     readShipPositions: () => readJsonFile(files.shipPositions, null),
     readOilRigs: () => readJsonFile(files.oilRigs, null),
+    readConvoys: () => readJsonFile(files.convoys, null),
     getProductionPoints: () => (typeof deps.getProductionPoints === 'function' ? deps.getProductionPoints() : []),
     ucidsFor,
     requirePilot: (user, minLevel, action) => requirePilot(user, minLevel, action),

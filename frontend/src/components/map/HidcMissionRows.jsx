@@ -7,7 +7,7 @@ import { t } from '../../utils/locale';
  * the pilot's mission in progress with its 2 h countdown, and the missions they can accept.
  */
 
-export const HIDC_MISSION_FILTERS = ['CAP', 'SEAD', 'DEAD', 'CAS', 'LOGISTICS', 'ADVBASE', 'HUB', 'PP', 'RIG', 'BOARD'];
+export const HIDC_MISSION_FILTERS = ['CAP', 'SEAD', 'DEAD', 'CAS', 'BAI', 'LOGISTICS', 'ADVBASE', 'HUB', 'PP', 'RIG', 'BOARD'];
 const RESULT_VISIBLE_MS = 15 * 60 * 1000;
 
 /** Construction: Advanced Base / LOGI HUB (zoneId = airbase name) and Production Point (zoneId = PP_XXX). */
@@ -17,11 +17,15 @@ export function isBuildMission(type) {
 
 /**
  * Missions on a map point carrying lat/lon: ship boarding (BOARD, zoneId = ship group, lat/lon follow the ship),
- * oil rig conquest (RIG, zoneId = OR_XX) and Production Point construction (PP, zoneId = PP_XXX).
+ * oil rig conquest (RIG, zoneId = OR_XX), Production Point construction (PP, zoneId = PP_XXX) and RED convoy attack
+ * (BAI, zoneId = convoy group, code = attack / recapture / sam_repair, target = destination, lat/lon follow it).
  */
 export function isPointMission(type) {
-  return type === 'BOARD' || type === 'RIG' || type === 'PP';
+  return type === 'BOARD' || type === 'RIG' || type === 'PP' || type === 'BAI';
 }
+
+/** Result keys of the point missions with their own texts: boardCompleted, rigFailed, baiExpiredNoFlight, ... */
+const POINT_RESULT_TYPES = new Set(['BOARD', 'RIG', 'BAI']);
 
 export function missionTypeLabel(type) {
   if (isBuildMission(type)) return t(`map.rightPanel.ops.missions.buildType.${type}`);
@@ -40,10 +44,20 @@ function zoneNumber(zoneId) {
   return match ? match[0] : String(zoneId || '?');
 }
 
+/** "Zona 113" for zone_113, otherwise the zone name as is (SAM sites). */
+function destinationLabel(zoneName) {
+  const match = String(zoneName || '').match(/^zone_0*(\d+)$/i);
+  return match ? t('map.rightPanel.ops.zone', { number: match[1] }) : String(zoneName || '?');
+}
+
 /** "Zona 113", or for CAP the area: "Regione 21 + 32" (active RED region + BLUE attack region). */
 export function placeLabel(entry) {
   if (entry?.type === 'BOARD') return t('map.rightPanel.ops.missions.shipName', { number: pointNumber(entry.zoneId, /CIVSHIP_(\d+)/i) });
   if (entry?.type === 'RIG') return t('map.rightPanel.ops.missions.rigName', { number: pointNumber(entry.zoneId, /^OR_(\w+)/i) });
+  if (entry?.type === 'BAI') {
+    const kind = ['attack', 'recapture', 'sam_repair'].includes(entry.code) ? entry.code : 'unknown';
+    return t(`map.rightPanel.ops.missions.convoy.${kind}`, { target: destinationLabel(entry.target) });
+  }
   if (entry?.type === 'PP') return t('map.rightPanel.ops.missions.ppName', { number: pointNumber(entry.zoneId, /^PP_(\w+)/i) });
   if (isBuildMission(entry?.type)) return entry.code ? `${entry.zoneId} (${entry.code})` : entry.zoneId;
   if (entry?.type === 'CAP') {
@@ -149,8 +163,8 @@ export function HidcMissionResult({ entry }) {
   if (!entry?.closedAt || now - entry.closedAt > RESULT_VISIBLE_MS || entry.status === 'abandoned') return null;
   const key = isBuildMission(entry.type)
     ? ({ completed: 'buildCompleted', cancelled: 'buildCancelled' }[entry.status] || 'buildExpired')
-    : entry.type === 'BOARD' || entry.type === 'RIG'
-    ? `${entry.type.toLowerCase()}${({ completed: 'Completed', cancelled: 'Cancelled' }[entry.status]
+    : POINT_RESULT_TYPES.has(entry.type)
+    ? `${entry.type.toLowerCase()}${({ completed: 'Completed', cancelled: 'Cancelled', failed: 'Failed' }[entry.status]
       || (entry.reason === 'no-flight' ? 'ExpiredNoFlight' : 'Expired'))}`
     : entry.type === 'CAP'
     ? (entry.status === 'completed' ? 'capCompleted' : 'capFailed')
