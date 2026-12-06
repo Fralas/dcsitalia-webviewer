@@ -1287,14 +1287,23 @@ export default {
             ADVBASE: 'Build the Advanced Base: bring 2 HEMTT, 4 P20, 1 ADVC and 1 TRUNKS crate to the airport.',
             HUB: 'Upgrade the Advanced Base to a Logi HUB: deliver the required TRUNKS and production crates to the airport.',
             BOARD: 'Unknown ship (purple circle): stop it with a helicopter within 2 NM and land the Assaulters (INF ASSAULTERS marker) on deck. If armed boats show up, it is hostile.',
+            RIG: 'Enemy-held oil rig: take out the defenders and land BLUE troops on the platform to capture it.',
+            PP: 'Build the Production Point: bring the required crates (AMMO and BUILD) into the zone, with no enemies inside.',
           },
           abandonShort: 'Abandon',
           logisticsShort: 'LOG',
-          boardShort: 'BOARDING',
+          typeShort: {
+            BOARD: 'BOARDING',
+            RIG: 'CAPTURE',
+          },
           shipName: 'Ship {{number}}',
+          rigName: 'Oil Rig {{number}}',
+          ppName: 'PP {{number}}',
+          rigChecking: 'Time is up: checking the capture',
           buildType: {
             ADVBASE: 'ADV BASE',
             HUB: 'LOGI HUB',
+            PP: 'BUILD',
           },
           buildChecking: 'Time is up: checking the construction',
           accept: 'Accept',
@@ -1321,7 +1330,11 @@ export default {
             boardCompleted: 'Boarding {{place}} completed: +{{xp}} XP',
             boardExpired: 'Boarding {{place}} expired',
             boardExpiredNoFlight: 'Boarding {{place}} expired: no flight recorded',
-            boardCancelled: 'Boarding {{place}} cancelled: the ship sank or reached its destination'
+            boardCancelled: 'Boarding {{place}} cancelled: the ship sank or reached its destination',
+            rigCompleted: 'Capture {{place}} completed: +{{xp}} XP',
+            rigExpired: 'Capture {{place}} expired',
+            rigExpiredNoFlight: 'Capture {{place}} expired: no flight recorded',
+            rigCancelled: 'Capture {{place}} cancelled'
           }
         },
         cargo: {

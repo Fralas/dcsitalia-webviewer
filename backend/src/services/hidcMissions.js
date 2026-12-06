@@ -30,21 +30,38 @@
  * accepted (DNAVAL rewrites the export at once on boarding) and the pilot flew. Cancelled if the ship leaves the
  * export (sunk, or arrived and despawned). Export older than HIDC_BOARD_STALE_MIN (DCS down): board left alone.
  * zoneId = ship group name; lat/lon follow the ship.
+ *
+ * RIG (DCORE DSCORE_Rigs.lua, DSCORE/Export_Oil_Rigs.json): conquest of an oil rig OR_XX not held by BLUE.
+ * Complete when the rig turns BLUE (confirmed for confirmMs) and the pilot flew.
+ *
+ * PP (DCORE DSCORE_Rigs.lua, DSCORE/Export_Production_Points.json): build a Production Point not built yet.
+ * Worth the build XP, no flight needed (as ADVBASE / HUB). Complete when it turns built.
+ *
+ * BOARD, RIG and PP are "point" missions: zoneId = ship / zone name, lat/lon on the mission. All last 2 h
+ * (HIDC_MISSION_DURATION_MIN). DCORE refreshes the rig zones a few at a time (5 every 5 min): HIDC_RIG_GRACE_MIN /
+ * HIDC_PP_GRACE_MIN (default 0) keep RIG / PP open that long after the countdown for a late check. Cancelled if the point leaves its export for confirmMs (ship sunk or
+ * arrived, PP region no longer active); with no data the board is left alone.
  */
 import crypto from 'crypto';
 import { DOC, loadJson, saveJson } from '../db/jsonStore.js';
 import { trimHistory } from './hidcMissionHistory.js';
 
-export const MISSION_TYPES = Object.freeze(['CAP', 'SEAD', 'DEAD', 'CAS', 'LOGISTICS', 'ADVBASE', 'HUB', 'BOARD']);
+export const MISSION_TYPES = Object.freeze(['CAP', 'SEAD', 'DEAD', 'CAS', 'LOGISTICS', 'ADVBASE', 'HUB', 'PP', 'RIG', 'BOARD']);
 
 const BUILD_TYPES = new Set(['ADVBASE', 'HUB']);
-const TYPE_LABELS = { ADVBASE: 'Advanced Base', HUB: 'Logi HUB', BOARD: 'Abbordaggio' };
+const POINT_TYPES = new Set(['BOARD', 'RIG', 'PP']);
+const TYPE_LABELS = {
+  ADVBASE: 'Advanced Base', HUB: 'Logi HUB', BOARD: 'Abbordaggio', RIG: 'Conquista', PP: 'Costruzione',
+};
 
-/** "nave 03" for UNSV_CIVSHIP_03#000, otherwise the zone / airbase name. */
+/** "nave 03" for UNSV_CIVSHIP_03#000, "oil rig 03" for OR_03, "PP 012" for PP_012, otherwise the zone name. */
 function placeName(type, zoneId) {
-  if (type !== 'BOARD') return zoneId;
-  const match = String(zoneId || '').match(/CIVSHIP_(\d+)/i);
-  return match ? `nave ${match[1]}` : zoneId;
+  const name = String(zoneId || '');
+  const number = (pattern) => name.match(pattern)?.[1];
+  if (type === 'BOARD' && number(/CIVSHIP_(\d+)/i)) return `nave ${number(/CIVSHIP_(\d+)/i)}`;
+  if (type === 'RIG' && number(/^OR_(\w+)/i)) return `oil rig ${number(/^OR_(\w+)/i)}`;
+  if (type === 'PP' && number(/^PP_(\w+)/i)) return `PP ${number(/^PP_(\w+)/i)}`;
+  return name;
 }
 
 function envInt(name, fallback) {
@@ -84,6 +101,12 @@ export const MISSION_RULES = Object.freeze({
     staleMs: envInt('HIDC_BOARD_STALE_MIN', 20) * 60 * 1000,
     shipPrefix: String(process.env.HIDC_BOARD_SHIP_PREFIX || 'UNSV_CIVSHIP_').toUpperCase(),
   }),
+  // Time a point mission stays open after its countdown, and whether XP needs a flight.
+  point: Object.freeze({
+    BOARD: Object.freeze({ graceMs: 0, requireFlight: null }),
+    RIG: Object.freeze({ graceMs: envIntOrZero('HIDC_RIG_GRACE_MIN', 0) * 60 * 1000, requireFlight: null }),
+    PP: Object.freeze({ graceMs: envIntOrZero('HIDC_PP_GRACE_MIN', 0) * 60 * 1000, requireFlight: 'build' }),
+  }),
   xp: Object.freeze({
     CAP: envIntOrZero('HIDC_MISSION_XP_CAP', 50),
     SEAD: envIntOrZero('HIDC_MISSION_XP_SEAD', 60),
@@ -92,6 +115,8 @@ export const MISSION_RULES = Object.freeze({
     LOGISTICS: LOGISTICS_XP,
     ADVBASE: envIntOrZero('HIDC_MISSION_XP_ADVBASE', BUILD_XP),
     HUB: envIntOrZero('HIDC_MISSION_XP_HUB', BUILD_XP),
+    PP: envIntOrZero('HIDC_MISSION_XP_PP', BUILD_XP),
+    RIG: envIntOrZero('HIDC_MISSION_XP_RIG', 60),
     BOARD: envIntOrZero('HIDC_MISSION_XP_BOARD', 60),
   }),
 });
@@ -155,11 +180,17 @@ function buildTypeFor(row) {
   return null;
 }
 
+function finiteOrNull(value) {
+  const n = Number(value);
+  return value != null && Number.isFinite(n) ? n : null;
+}
+
 /**
- * Unknown merchant ships from DNAVAL: group name -> { status, lat, lon }, or null (file missing, being written
- * or stale). The CIVILIANSHIP_xx templates parked in the ME are not missions: only the spawned UNSV_CIVSHIP_ ones.
+ * Unknown merchant ships from DNAVAL: group name -> point, or null (file missing, being written or stale).
+ * A point is { open, done, lat, lon }: open = mission offered, done = mission accomplished.
+ * The CIVILIANSHIP_xx templates parked in the ME are not missions: only the spawned UNSV_CIVSHIP_ ones.
  */
-function civShipsByName(raw, now) {
+function civShipPoints(raw, now) {
   if (!raw || typeof raw !== 'object' || !Array.isArray(raw.ships)) return null;
   const updatedMs = (Number(raw.updatedAt) || 0) * 1000;
   if (!updatedMs || now - updatedMs > MISSION_RULES.board.staleMs) return null;
@@ -167,23 +198,51 @@ function civShipsByName(raw, now) {
   raw.ships.forEach((ship) => {
     const name = String(ship?.group || '');
     if (ship?.kind !== 'civilian' || !name.toUpperCase().startsWith(MISSION_RULES.board.shipPrefix)) return;
-    const lat = Number(ship.lat);
-    const lon = Number(ship.lon);
-    ships.set(name, {
-      status: ship.status === 'boarded' ? 'boarded' : 'active',
-      lat: Number.isFinite(lat) ? lat : null,
-      lon: Number.isFinite(lon) ? lon : null,
-    });
+    const boarded = ship.status === 'boarded';
+    ships.set(name, { open: !boarded, done: boarded, lat: finiteOrNull(ship.lat), lon: finiteOrNull(ship.lon) });
   });
   return ships;
 }
 
-/** Copies the ship position on a board entry or an assignment; true if it moved. */
-function followShip(entry, ship) {
-  if (!ship || ship.lat == null || ship.lon == null) return false;
-  if (entry.lat === ship.lat && entry.lon === ship.lon) return false;
-  entry.lat = ship.lat;
-  entry.lon = ship.lon;
+/** Oil rigs OR_XX from DSCORE: open while not BLUE, done when BLUE. Null without data (file missing or empty). */
+function oilRigPoints(raw) {
+  if (!Array.isArray(raw) || raw.length === 0) return null;
+  const rigs = new Map();
+  raw.forEach((rig) => {
+    const name = String(rig?.zone_name || '');
+    const owner = String(rig?.owner || '').toUpperCase();
+    if (!name || rig.zone_found === false || owner === 'MISSING') return;
+    rigs.set(name, { open: owner !== 'BLUE', done: owner === 'BLUE', lat: finiteOrNull(rig.lat), lon: finiteOrNull(rig.lon) });
+  });
+  return rigs;
+}
+
+/**
+ * Production Points (server.js normalized rows): open while not built, done when built. DSCORE lists only the PPs of
+ * active (or already activated) regions. Null without data.
+ */
+function productionPoints(rows) {
+  if (!Array.isArray(rows) || rows.length === 0) return null;
+  const points = new Map();
+  rows.forEach((pp) => {
+    const name = String(pp?.zone_name || pp?.id || '');
+    if (!name || pp.owner === 'MISSING') return;
+    points.set(name, {
+      open: pp.built !== true,
+      done: pp.built === true,
+      lat: finiteOrNull(pp.coordinates?.lat ?? pp.lat),
+      lon: finiteOrNull(pp.coordinates?.lon ?? pp.lon),
+    });
+  });
+  return points;
+}
+
+/** Copies the point position on a board entry or an assignment; true if it moved. */
+function followPoint(entry, point) {
+  if (!point || point.lat == null || point.lon == null) return false;
+  if (entry.lat === point.lat && entry.lon === point.lon) return false;
+  entry.lat = point.lat;
+  entry.lon = point.lon;
   return true;
 }
 
@@ -206,6 +265,8 @@ function taskActive(type, zone) {
  * @param {() => object|null} [deps.readCapStatus]  DCORE Export_CAP_Status.json
  * @param {() => object|null} [deps.readBuildStatus]  DCORE AdvanceBase_Status.json
  * @param {() => object|null} [deps.readShipPositions]  DCORE DBRIDGE/Export_Ship_Positions.json
+ * @param {() => Array|null} [deps.readOilRigs]  DCORE DSCORE/Export_Oil_Rigs.json
+ * @param {() => Array} [deps.getProductionPoints]  DCORE Production Points (server.js normalized rows)
  * @param {(discordId: string) => string[]} [deps.ucidsFor]  DCS UCIDs linked to the Discord account
  * @param {(event: string, payload: object) => void} deps.emit
  * @param {(event: object) => void} [deps.pushFeed]
@@ -243,8 +304,13 @@ export function createHidcMissions(deps) {
     return buildsByName(typeof deps.readBuildStatus === 'function' ? deps.readBuildStatus() : null);
   }
 
-  function readShips(now) {
-    return civShipsByName(typeof deps.readShipPositions === 'function' ? deps.readShipPositions() : null, now);
+  /** Point missions by type: { BOARD, RIG, PP } -> Map name -> point, or null without data. */
+  function readPoints(now) {
+    return {
+      BOARD: civShipPoints(typeof deps.readShipPositions === 'function' ? deps.readShipPositions() : null, now),
+      RIG: oilRigPoints(typeof deps.readOilRigs === 'function' ? deps.readOilRigs() : null),
+      PP: productionPoints(typeof deps.getProductionPoints === 'function' ? deps.getProductionPoints() : null),
+    };
   }
 
   /** Cumulative seconds in the CAP area of the pilot's UCIDs; 0 if never seen there, null without CAP data. */
@@ -256,7 +322,7 @@ export function createHidcMissions(deps) {
   }
 
   /** Brings the board in line with the zones and the CAP area: new missions appear, cleared ones go. */
-  function syncBoard(state, zones, now, capStatus = readCap(now), builds = readBuilds(), ships = readShips(now)) {
+  function syncBoard(state, zones, now, capStatus = readCap(now), builds = readBuilds(), points = readPoints(now)) {
     const haveZones = zones.size > 0; // no zone data (file missing): leave the zone missions alone
     const focus = deps.readFocus();
     let changed = false;
@@ -273,28 +339,30 @@ export function createHidcMissions(deps) {
       const type = buildTypeFor(row);
       if (type) wanted.set(`${name}|${type}`, { zoneId: name, type, code: row.code });
     });
-    ships?.forEach((ship, name) => {
-      if (ship.status === 'active') wanted.set(`${name}|BOARD`, { zoneId: name, type: 'BOARD', ship });
+    POINT_TYPES.forEach((type) => {
+      points[type]?.forEach((point, name) => {
+        if (point.open) wanted.set(`${name}|${type}`, { zoneId: name, type, point });
+      });
     });
     Object.values(state.board).forEach((mission) => {
       const key = `${mission.zoneId}|${mission.type}`;
       if (BUILD_TYPES.has(mission.type)) {
         if (!builds) return; // no build data: leave the build missions alone
-      } else if (mission.type === 'BOARD') {
-        if (!ships) return; // no fresh ship data: leave the boarding missions alone
+      } else if (POINT_TYPES.has(mission.type)) {
+        if (!points[mission.type]) return; // no data for this kind of point: leave its missions alone
       } else if (!haveZones && mission.type !== 'CAP') return;
       if (!wanted.has(key)) {
         delete state.board[mission.id];
         changed = true;
       } else {
-        if (mission.type === 'BOARD' && followShip(mission, wanted.get(key).ship)) changed = true;
+        if (POINT_TYPES.has(mission.type) && followPoint(mission, wanted.get(key).point)) changed = true;
         wanted.delete(key);
       }
     });
-    wanted.forEach(({ zoneId, type, regions, code, ship }) => {
+    wanted.forEach(({ zoneId, type, regions, code, point }) => {
       const id = `${zoneId}:${type}:${now}`;
       const mission = { id, zoneId, type, region: focus?.target || null, createdAt: now, ...(regions ? { regions } : {}), ...(code ? { code } : {}) };
-      if (ship) followShip(mission, ship);
+      if (point) followPoint(mission, point);
       state.board[id] = mission;
       changed = true;
     });
@@ -380,37 +448,49 @@ export function createHidcMissions(deps) {
   }
 
   /**
-   * BOARD: done when the ship turns "boarded" before expiry (final in DNAVAL, no confirmation needed) and the pilot
-   * flew. Ship gone from a fresh export for confirmMs: sunk or arrived, cancelled.
+   * BOARD / RIG / PP: done when the point is seen done before the deadline (countdown + grace) and stays done for
+   * confirmMs, then XP once the pilot flew (PP: build rule). Gone from its export for confirmMs: cancelled.
    */
-  function evaluateBoard(state, assignment, ships, now) {
+  function evaluatePoint(state, assignment, points, now) {
+    const rules = MISSION_RULES.point[assignment.type];
+    const deadline = assignment.expiresAt + rules.graceMs;
     const close = (kind, extra) => ({ kind, entry: closeAssignment(state, assignment, kind, now, extra) });
-    if (ships && !assignment.clearedAt) {
-      const ship = ships.get(assignment.zoneId);
-      if (!ship) {
+    if (points && !assignment.clearedAt) {
+      const point = points.get(assignment.zoneId);
+      if (!point) {
+        assignment.clearSeenAt = null;
         if (!assignment.lostSeenAt) assignment.lostSeenAt = now;
         if (now - assignment.lostSeenAt >= MISSION_RULES.confirmMs) return close('cancelled');
       } else {
         assignment.lostSeenAt = null;
-        followShip(assignment, ship);
-        if (ship.status === 'boarded' && now <= assignment.expiresAt) assignment.clearedAt = now;
+        followPoint(assignment, point);
+        if (!point.done) assignment.clearSeenAt = null; // not done (any more): export glitch
+        // The point can come back done long after the deadline (site down): too late.
+        else if (!assignment.clearSeenAt && now <= deadline) assignment.clearSeenAt = now;
+        if (assignment.clearSeenAt && now - assignment.clearSeenAt >= MISSION_RULES.confirmMs) {
+          assignment.clearedAt = assignment.clearSeenAt;
+        }
       }
     }
     if (assignment.clearedAt) {
-      const flew = deps.flewSince(assignment.discordId, assignment.acceptedAt);
-      if (flew === true || !MISSION_RULES.requireFlight) return close('completed', { xp: award(state, assignment) });
+      const needFlight = rules.requireFlight === 'build' ? MISSION_RULES.build.requireFlight : MISSION_RULES.requireFlight;
+      if (!needFlight || deps.flewSince(assignment.discordId, assignment.acceptedAt) === true) {
+        return close('completed', { xp: award(state, assignment) });
+      }
     }
-    if (now > assignment.expiresAt) return close('expired', assignment.clearedAt ? { reason: 'no-flight' } : {});
+    // Done seen in time but not confirmed yet: let the confirmation finish.
+    const confirming = Boolean(assignment.clearSeenAt) && !assignment.clearedAt;
+    if (now > deadline && !confirming) return close('expired', assignment.clearedAt ? { reason: 'no-flight' } : {});
     return null;
   }
 
   /** Checks every accepted mission: completed, waiting for a flight, expired or cancelled. */
-  function evaluate(state, zones, now, capStatus = readCap(now), builds = readBuilds(), ships = readShips(now)) {
+  function evaluate(state, zones, now, capStatus = readCap(now), builds = readBuilds(), points = readPoints(now)) {
     const focus = deps.readFocus();
     const events = [];
     [...state.active].forEach((assignment) => {
-      if (assignment.type === 'BOARD') {
-        const event = evaluateBoard(state, assignment, ships, now);
+      if (POINT_TYPES.has(assignment.type)) {
+        const event = evaluatePoint(state, assignment, points[assignment.type], now);
         if (event) events.push(event);
         return;
       }
@@ -492,10 +572,10 @@ export function createHidcMissions(deps) {
     const zones = zonesById();
     const capStatus = readCap(now);
     const builds = readBuilds();
-    const ships = readShips(now);
-    const boardChanged = syncBoard(state, zones, now, capStatus, builds, ships);
+    const points = readPoints(now);
+    const boardChanged = syncBoard(state, zones, now, capStatus, builds, points);
     const before = JSON.stringify(state.active);
-    const events = evaluate(state, zones, now, capStatus, builds, ships);
+    const events = evaluate(state, zones, now, capStatus, builds, points);
     if (boardChanged || events.length > 0 || JSON.stringify(state.active) !== before) {
       writeState(state);
       deps.emit('hidc:campaign-updated', { reason: 'missions' });
@@ -542,7 +622,7 @@ export function createHidcMissions(deps) {
       clearedAt: null,
     };
     if (mission.code) assignment.code = mission.code;
-    if (mission.type === 'BOARD') followShip(assignment, mission);
+    if (POINT_TYPES.has(mission.type)) followPoint(assignment, mission);
     if (mission.type === 'CAP') {
       assignment.regions = Array.isArray(mission.regions) ? mission.regions : [mission.zoneId];
       assignment.capSec = 0;
@@ -598,7 +678,7 @@ export function createHidcMissions(deps) {
       // Task done in DCS, waiting for the pilot's flight to show up in the stats.
       awaitingFlight: Boolean(entry.clearedAt),
       ...(entry.code ? { code: entry.code } : {}),
-      ...(entry.type === 'BOARD' ? { lat: entry.lat ?? null, lon: entry.lon ?? null } : {}),
+      ...(POINT_TYPES.has(entry.type) ? { lat: entry.lat ?? null, lon: entry.lon ?? null } : {}),
       ...(entry.type === 'CAP'
         ? {
           regions: entry.regions || [entry.zoneId],
@@ -648,7 +728,7 @@ export function createHidcMissions(deps) {
           type: mission.type,
           ...(mission.regions ? { regions: mission.regions } : {}),
           ...(mission.code ? { code: mission.code } : {}),
-          ...(mission.type === 'BOARD' ? { lat: mission.lat ?? null, lon: mission.lon ?? null } : {}),
+          ...(POINT_TYPES.has(mission.type) ? { lat: mission.lat ?? null, lon: mission.lon ?? null } : {}),
           durationMin: Math.round(durationMsFor(mission.type) / 60000),
           xp: MISSION_RULES.xp[mission.type] || 0,
           createdAt: mission.createdAt,

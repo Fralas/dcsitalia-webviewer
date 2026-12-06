@@ -132,6 +132,9 @@ export function createHidcCampaign(deps) {
     // BOARD missions (DCORE DNAVAL): unknown merchant ships and their boarded status.
     shipPositions: optionalPath('SHIP_POSITIONS_FILE')
       || (dbridgeDir ? path.join(dbridgeDir, 'Export_Ship_Positions.json') : null),
+    // RIG missions (DCORE DSCORE_Rigs.lua): owner of each oil rig OR_XX.
+    oilRigs: optionalPath('HIDC_OIL_RIGS_FILE')
+      || (dcoreSrcDir ? path.join(dcoreSrcDir, 'DSCORE', 'Export_Oil_Rigs.json') : null),
     airlift: optionalPath('HIDC_AIRLIFT_STATE_FILE')
       || (dbridgeDir ? path.join(dbridgeDir, 'Export_AirLift.json') : null),
     // Production crates delivered at BLUE airports (DCORE DWAREHOUSE), for the "Trasporto cargo" missions.
@@ -1139,6 +1142,8 @@ export function createHidcCampaign(deps) {
     readCapStatus: () => readJsonFile(files.capStatus, null),
     readBuildStatus: () => readJsonFile(files.buildStatus, null),
     readShipPositions: () => readJsonFile(files.shipPositions, null),
+    readOilRigs: () => readJsonFile(files.oilRigs, null),
+    getProductionPoints: () => (typeof deps.getProductionPoints === 'function' ? deps.getProductionPoints() : []),
     ucidsFor,
     requirePilot: (user, minLevel, action) => requirePilot(user, minLevel, action),
     flewSince,

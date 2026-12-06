@@ -7,23 +7,32 @@ import { t } from '../../utils/locale';
  * the pilot's mission in progress with its 2 h countdown, and the missions they can accept.
  */
 
-export const HIDC_MISSION_FILTERS = ['CAP', 'SEAD', 'DEAD', 'CAS', 'LOGISTICS', 'ADVBASE', 'HUB', 'BOARD'];
+export const HIDC_MISSION_FILTERS = ['CAP', 'SEAD', 'DEAD', 'CAS', 'LOGISTICS', 'ADVBASE', 'HUB', 'PP', 'RIG', 'BOARD'];
 const RESULT_VISIBLE_MS = 15 * 60 * 1000;
 
-/** Advanced Base / LOGI HUB construction: the place is an airbase, zoneId is its name. */
+/** Construction: Advanced Base / LOGI HUB (zoneId = airbase name) and Production Point (zoneId = PP_XXX). */
 export function isBuildMission(type) {
-  return type === 'ADVBASE' || type === 'HUB';
+  return type === 'ADVBASE' || type === 'HUB' || type === 'PP';
 }
 
-/** Boarding of an unknown DNAVAL merchant ship: zoneId is the ship group name, lat/lon follow the ship. */
-export function isBoardMission(type) {
-  return type === 'BOARD';
+/**
+ * Missions on a map point carrying lat/lon: ship boarding (BOARD, zoneId = ship group, lat/lon follow the ship),
+ * oil rig conquest (RIG, zoneId = OR_XX) and Production Point construction (PP, zoneId = PP_XXX).
+ */
+export function isPointMission(type) {
+  return type === 'BOARD' || type === 'RIG' || type === 'PP';
 }
 
 export function missionTypeLabel(type) {
   if (isBuildMission(type)) return t(`map.rightPanel.ops.missions.buildType.${type}`);
-  if (isBoardMission(type)) return t('map.rightPanel.ops.missions.boardShort');
+  if (type === 'BOARD' || type === 'RIG') return t(`map.rightPanel.ops.missions.typeShort.${type}`);
   return type === 'LOGISTICS' ? t('map.rightPanel.ops.missions.logisticsShort') : type;
+}
+
+/** Number after the prefix: UNSV_CIVSHIP_03#000 -> 03, OR_03 -> 03, PP_012 -> 012. */
+function pointNumber(zoneId, pattern) {
+  const match = String(zoneId || '').match(pattern);
+  return match ? match[1] : String(zoneId || '?');
 }
 
 function zoneNumber(zoneId) {
@@ -33,11 +42,10 @@ function zoneNumber(zoneId) {
 
 /** "Zona 113", or for CAP the area: "Regione 21 + 32" (active RED region + BLUE attack region). */
 export function placeLabel(entry) {
+  if (entry?.type === 'BOARD') return t('map.rightPanel.ops.missions.shipName', { number: pointNumber(entry.zoneId, /CIVSHIP_(\d+)/i) });
+  if (entry?.type === 'RIG') return t('map.rightPanel.ops.missions.rigName', { number: pointNumber(entry.zoneId, /^OR_(\w+)/i) });
+  if (entry?.type === 'PP') return t('map.rightPanel.ops.missions.ppName', { number: pointNumber(entry.zoneId, /^PP_(\w+)/i) });
   if (isBuildMission(entry?.type)) return entry.code ? `${entry.zoneId} (${entry.code})` : entry.zoneId;
-  if (isBoardMission(entry?.type)) {
-    const match = String(entry.zoneId || '').match(/CIVSHIP_(\d+)/i);
-    return t('map.rightPanel.ops.missions.shipName', { number: match ? match[1] : '?' });
-  }
   if (entry?.type === 'CAP') {
     const regions = (entry.regions && entry.regions.length > 0 ? entry.regions : [entry.zoneId])
       .map((region) => String(Number(zoneNumber(region)) || zoneNumber(region)));
@@ -107,6 +115,8 @@ export function HidcActiveMission({ assignment, busy, onAbandon, onSelectZone })
           })
           : isBuildMission(assignment.type) && remaining <= 0 && !assignment.awaitingFlight
             ? t('map.rightPanel.ops.missions.buildChecking')
+          : assignment.type === 'RIG' && remaining <= 0 && !assignment.awaitingFlight
+            ? t('map.rightPanel.ops.missions.rigChecking')
           : assignment.awaitingFlight
             ? t('map.rightPanel.ops.missions.awaitingFlight')
             : t(`map.rightPanel.ops.missions.desc.${assignment.type}`)}
@@ -139,9 +149,9 @@ export function HidcMissionResult({ entry }) {
   if (!entry?.closedAt || now - entry.closedAt > RESULT_VISIBLE_MS || entry.status === 'abandoned') return null;
   const key = isBuildMission(entry.type)
     ? ({ completed: 'buildCompleted', cancelled: 'buildCancelled' }[entry.status] || 'buildExpired')
-    : isBoardMission(entry.type)
-    ? ({ completed: 'boardCompleted', cancelled: 'boardCancelled' }[entry.status]
-      || (entry.reason === 'no-flight' ? 'boardExpiredNoFlight' : 'boardExpired'))
+    : entry.type === 'BOARD' || entry.type === 'RIG'
+    ? `${entry.type.toLowerCase()}${({ completed: 'Completed', cancelled: 'Cancelled' }[entry.status]
+      || (entry.reason === 'no-flight' ? 'ExpiredNoFlight' : 'Expired'))}`
     : entry.type === 'CAP'
     ? (entry.status === 'completed' ? 'capCompleted' : 'capFailed')
     : entry.status === 'expired' && entry.reason === 'no-flight' ? 'expiredNoFlight' : entry.status;
