@@ -13,6 +13,7 @@ import {
   HidcActiveMission,
   HidcMissionResult,
   HidcMissionRow,
+  isBoardMission,
   isBuildMission,
   missionTypeLabel,
 } from './HidcMissionRows';
@@ -390,6 +391,10 @@ export default function MapOperationsPanel({
       .some((alias) => normalizePlaceName(alias) === wanted)) || null;
   };
   const selectMissionPlace = (entry) => {
+    if (isBoardMission(entry.type)) {
+      if (entry.lat != null && entry.lon != null) onFocusPoint?.({ key: `ship:${entry.zoneId}`, lat: entry.lat, lon: entry.lon });
+      return;
+    }
     if (!isBuildMission(entry.type)) {
       onSelectZone?.(entry.zoneId);
       return;
@@ -539,9 +544,11 @@ export default function MapOperationsPanel({
         .filter((mission) => !mission.mine)
         .filter((mission) => taskFilter === 'all' || mission.type === taskFilter)
         .map((mission) => {
-          const distanceNm = distanceTo(getCoords(isBuildMission(mission.type)
-            ? findBuildAirport(mission.zoneId)
-            : zoneById.get(mission.zoneId)));
+          const distanceNm = distanceTo(isBoardMission(mission.type)
+            ? (mission.lat != null && mission.lon != null ? { lat: mission.lat, lon: mission.lon } : null)
+            : getCoords(isBuildMission(mission.type)
+              ? findBuildAirport(mission.zoneId)
+              : zoneById.get(mission.zoneId)));
           if (distanceNm != null && distanceNm > radiusNm) return null;
           return { kind: 'hidc', mission, distanceNm };
         })

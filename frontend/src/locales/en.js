@@ -1286,9 +1286,12 @@ export default {
             LOGISTICS: 'Empty zone: bring troops and supplies in to capture it.',
             ADVBASE: 'Build the Advanced Base: bring 2 HEMTT, 4 P20, 1 ADVC and 1 TRUNKS crate to the airport.',
             HUB: 'Upgrade the Advanced Base to a Logi HUB: deliver the required TRUNKS and production crates to the airport.',
+            BOARD: 'Unknown ship (purple circle): stop it with a helicopter within 2 NM and land the Assaulters (INF ASSAULTERS marker) on deck. If armed boats show up, it is hostile.',
           },
           abandonShort: 'Abandon',
           logisticsShort: 'LOG',
+          boardShort: 'BOARDING',
+          shipName: 'Ship {{number}}',
           buildType: {
             ADVBASE: 'ADV BASE',
             HUB: 'LOGI HUB',
@@ -1314,7 +1317,11 @@ export default {
             capFailed: 'CAP {{place}} failed: less than {{required}} min airborne in the area',
             buildCompleted: '{{type}} {{place}} completed: +{{xp}} XP',
             buildExpired: '{{type}} {{place}} expired',
-            buildCancelled: '{{type}} {{place}} cancelled'
+            buildCancelled: '{{type}} {{place}} cancelled',
+            boardCompleted: 'Boarding {{place}} completed: +{{xp}} XP',
+            boardExpired: 'Boarding {{place}} expired',
+            boardExpiredNoFlight: 'Boarding {{place}} expired: no flight recorded',
+            boardCancelled: 'Boarding {{place}} cancelled: the ship sank or reached its destination'
           }
         },
         cargo: {

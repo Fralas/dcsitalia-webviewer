@@ -1286,9 +1286,12 @@ export default {
             LOGISTICS: 'Zona libera: porta truppe e rifornimenti per conquistarla.',
             ADVBASE: 'Costruisci l\'Advanced Base: porta in aeroporto 2 HEMTT, 4 P20, 1 ADVC e 1 cassa TRUNKS.',
             HUB: 'Trasforma l\'Advanced Base in Logi HUB: consegna in aeroporto le casse TRUNKS e le casse di produzione richieste.',
+            BOARD: 'Nave sconosciuta (cerchio viola): fermala con un elicottero entro 2 NM e sbarca sul ponte gli Assaulters (marker INF ASSAULTERS). Se compaiono barchine armate, è ostile.',
           },
           abandonShort: 'Abbandona',
           logisticsShort: 'LOG',
+          boardShort: 'ABBORDAGGIO',
+          shipName: 'Nave {{number}}',
           buildType: {
             ADVBASE: 'ADV BASE',
             HUB: 'LOGI HUB',
@@ -1314,7 +1317,11 @@ export default {
             capFailed: 'CAP {{place}} fallita: meno di {{required}} min in volo nell\'area',
             buildCompleted: '{{type}} {{place}} completata: +{{xp}} XP',
             buildExpired: '{{type}} {{place}} scaduta',
-            buildCancelled: '{{type}} {{place}} annullata'
+            buildCancelled: '{{type}} {{place}} annullata',
+            boardCompleted: 'Abbordaggio {{place}} completato: +{{xp}} XP',
+            boardExpired: 'Abbordaggio {{place}} scaduto',
+            boardExpiredNoFlight: 'Abbordaggio {{place}} scaduto: nessun volo registrato',
+            boardCancelled: 'Abbordaggio {{place}} annullato: la nave è affondata o arrivata a destinazione'
           }
         },
         cargo: {

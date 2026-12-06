@@ -7,7 +7,7 @@ import { t } from '../../utils/locale';
  * the pilot's mission in progress with its 2 h countdown, and the missions they can accept.
  */
 
-export const HIDC_MISSION_FILTERS = ['CAP', 'SEAD', 'DEAD', 'CAS', 'LOGISTICS', 'ADVBASE', 'HUB'];
+export const HIDC_MISSION_FILTERS = ['CAP', 'SEAD', 'DEAD', 'CAS', 'LOGISTICS', 'ADVBASE', 'HUB', 'BOARD'];
 const RESULT_VISIBLE_MS = 15 * 60 * 1000;
 
 /** Advanced Base / LOGI HUB construction: the place is an airbase, zoneId is its name. */
@@ -15,8 +15,14 @@ export function isBuildMission(type) {
   return type === 'ADVBASE' || type === 'HUB';
 }
 
+/** Boarding of an unknown DNAVAL merchant ship: zoneId is the ship group name, lat/lon follow the ship. */
+export function isBoardMission(type) {
+  return type === 'BOARD';
+}
+
 export function missionTypeLabel(type) {
   if (isBuildMission(type)) return t(`map.rightPanel.ops.missions.buildType.${type}`);
+  if (isBoardMission(type)) return t('map.rightPanel.ops.missions.boardShort');
   return type === 'LOGISTICS' ? t('map.rightPanel.ops.missions.logisticsShort') : type;
 }
 
@@ -28,6 +34,10 @@ function zoneNumber(zoneId) {
 /** "Zona 113", or for CAP the area: "Regione 21 + 32" (active RED region + BLUE attack region). */
 export function placeLabel(entry) {
   if (isBuildMission(entry?.type)) return entry.code ? `${entry.zoneId} (${entry.code})` : entry.zoneId;
+  if (isBoardMission(entry?.type)) {
+    const match = String(entry.zoneId || '').match(/CIVSHIP_(\d+)/i);
+    return t('map.rightPanel.ops.missions.shipName', { number: match ? match[1] : '?' });
+  }
   if (entry?.type === 'CAP') {
     const regions = (entry.regions && entry.regions.length > 0 ? entry.regions : [entry.zoneId])
       .map((region) => String(Number(zoneNumber(region)) || zoneNumber(region)));
@@ -129,6 +139,9 @@ export function HidcMissionResult({ entry }) {
   if (!entry?.closedAt || now - entry.closedAt > RESULT_VISIBLE_MS || entry.status === 'abandoned') return null;
   const key = isBuildMission(entry.type)
     ? ({ completed: 'buildCompleted', cancelled: 'buildCancelled' }[entry.status] || 'buildExpired')
+    : isBoardMission(entry.type)
+    ? ({ completed: 'boardCompleted', cancelled: 'boardCancelled' }[entry.status]
+      || (entry.reason === 'no-flight' ? 'boardExpiredNoFlight' : 'boardExpired'))
     : entry.type === 'CAP'
     ? (entry.status === 'completed' ? 'capCompleted' : 'capFailed')
     : entry.status === 'expired' && entry.reason === 'no-flight' ? 'expiredNoFlight' : entry.status;

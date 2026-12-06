@@ -129,6 +129,9 @@ export function createHidcCampaign(deps) {
     // ADVBASE / HUB missions (DCORE DMAS_AdvanceBase.lua): build status of each Advanced Base and LOGI HUB.
     buildStatus: optionalPath('HIDC_BUILD_STATUS_FILE')
       || (dcoreSrcDir ? path.join(dcoreSrcDir, 'DMAS', 'AdvanceBase_Status.json') : null),
+    // BOARD missions (DCORE DNAVAL): unknown merchant ships and their boarded status.
+    shipPositions: optionalPath('SHIP_POSITIONS_FILE')
+      || (dbridgeDir ? path.join(dbridgeDir, 'Export_Ship_Positions.json') : null),
     airlift: optionalPath('HIDC_AIRLIFT_STATE_FILE')
       || (dbridgeDir ? path.join(dbridgeDir, 'Export_AirLift.json') : null),
     // Production crates delivered at BLUE airports (DCORE DWAREHOUSE), for the "Trasporto cargo" missions.
@@ -1135,6 +1138,7 @@ export function createHidcCampaign(deps) {
     readFocus: () => readJsonFile(files.focus, null),
     readCapStatus: () => readJsonFile(files.capStatus, null),
     readBuildStatus: () => readJsonFile(files.buildStatus, null),
+    readShipPositions: () => readJsonFile(files.shipPositions, null),
     ucidsFor,
     requirePilot: (user, minLevel, action) => requirePilot(user, minLevel, action),
     flewSince,
