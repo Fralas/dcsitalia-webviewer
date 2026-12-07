@@ -5448,6 +5448,8 @@ export default function FrontlineMap({ language = 'en', tacticalMapId, airportsD
   const { airlift: hidcAirlift, setAirlift: setHidcAirlift } = useHidcAirlift(isSyriaCampaign);
   // Point picked in the operations panel (crash site, AI flight): the map flies there.
   const [opsMapFocus, setOpsMapFocus] = useState(null);
+  // Mission picked in the map search bar: the operations panel shows it in the "Missione" tab.
+  const [opsMissionFocus, setOpsMissionFocus] = useState(null);
 
   // Front line debug tool (hidden; only with ?hidcDebug=1 in the URL): client-side override of active/base region and zone statuses.
   const [hidcDebugEnabled] = useState(readHidcDebugFlag);
@@ -7831,6 +7833,10 @@ export default function FrontlineMap({ language = 'en', tacticalMapId, airportsD
                     onSelectProductionPoint={setSelectedProductionPointId}
                     onFocusPoint={(point) => setOpsMapFocus(point ? { ...point, ts: Date.now() } : null)}
                     onOpenWiki={onOpenWiki}
+                    onSelectMission={(missionId) => {
+                      setOperationsCollapsed(false);
+                      setOpsMissionFocus({ missionId, at: Date.now() });
+                    }}
                   />
                 )}
               />
@@ -7892,6 +7898,7 @@ export default function FrontlineMap({ language = 'en', tacticalMapId, airportsD
                 dcsarPoints={dcsarPoints}
                 airports={validAirports}
                 logisticAirportFocus={opsLogisticAirportFocus}
+                missionFocus={opsMissionFocus}
                 onSelectZone={setSelectedZoneId}
                 onSelectLogisticsMission={(mission) => {
                   setSelectedLogisticsMission(mission);

@@ -134,13 +134,14 @@ function formatMinSec(sec) {
 }
 
 /** Mission in progress (pinned at the top of the list). */
-export function HidcActiveMission({ assignment, busy, onAbandon, onSelectZone }) {
+export function HidcActiveMission({ assignment, highlighted = false, busy, onAbandon, onSelectZone }) {
   const now = useNow(true);
   const remaining = assignment.expiresAt - now;
   const share = Math.max(0, Math.min(1, remaining / Math.max(1, assignment.expiresAt - assignment.acceptedAt)));
   return (
     <div
-      className={`map-ops-section__row hidc-mission hidc-mission--active${assignment.awaitingFlight ? ' is-awaiting' : ''}`}
+      className={`map-ops-section__row hidc-mission hidc-mission--active${assignment.awaitingFlight ? ' is-awaiting' : ''}${highlighted ? ' is-highlighted' : ''}`}
+      data-mission-id={assignment.missionId}
       role="button"
       tabIndex={0}
       onClick={() => selectPlace(assignment, onSelectZone)}
@@ -221,11 +222,12 @@ export function HidcMissionResult({ entry }) {
 }
 
 /** A mission the pilot can accept. */
-export function HidcMissionRow({ mission, distance, durationMin, canAccept, blockedReason, busy, onAccept, onSelectZone }) {
+export function HidcMissionRow({ mission, highlighted = false, distance, durationMin, canAccept, blockedReason, busy, onAccept, onSelectZone }) {
   const pilots = mission.pilots.length;
   return (
     <div
-      className={`map-ops-section__row hidc-mission${mission.mine ? ' is-mine' : ''}`}
+      className={`map-ops-section__row hidc-mission${mission.mine ? ' is-mine' : ''}${highlighted ? ' is-highlighted' : ''}`}
+      data-mission-id={mission.id}
       role="button"
       tabIndex={0}
       onClick={() => selectPlace(mission, onSelectZone)}

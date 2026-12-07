@@ -97,6 +97,7 @@ export default function MapSearchBar({
   onSelectProductionPoint,
   onFocusPoint,
   onOpenWiki,
+  onSelectMission,
 }) {
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
@@ -264,6 +265,8 @@ export default function MapSearchBar({
         break;
       case 'mission': {
         const { mission } = row;
+        // Also open that mission in the operations panel ("Missione" tab).
+        onSelectMission?.(mission.id);
         if (mission.lat != null && mission.lon != null) focusOn(`point:${mission.zoneId}`, mission);
         else if (mission.type === 'ADVBASE' || mission.type === 'HUB') {
           const airport = airports.find((entry) => [entry.name, entry.displayName, entry.id]

@@ -70,6 +70,7 @@ export default function LiveFeedPanel({
   dcsarPoints = [],
   airports,
   logisticAirportFocus = null,
+  missionFocus = null,
   onSelectZone,
   onSelectLogisticsMission,
   onSelectAirportOrder,
@@ -174,6 +175,7 @@ export default function LiveFeedPanel({
               dcsarPoints={dcsarPoints}
               airports={airports}
               logisticAirportFocus={logisticAirportFocus}
+              missionFocus={missionFocus}
               onSelectZone={onSelectZone}
               onSelectLogisticsMission={onSelectLogisticsMission}
               onSelectAirportOrder={onSelectAirportOrder}

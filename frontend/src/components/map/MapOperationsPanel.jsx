@@ -342,6 +342,8 @@ export default function MapOperationsPanel({
   dcsarPoints = [],
   airports = [],
   logisticAirportFocus = null,
+  // { missionId, at }: from the map search bar, show that mission in the "Missione" tab.
+  missionFocus = null,
   onSelectZone,
   onSelectLogisticsMission,
   onSelectAirportOrder,
@@ -433,6 +435,32 @@ export default function MapOperationsPanel({
   useEffect(() => {
     setOpenSelectId(null);
   }, [activeTab]);
+
+  // Mission picked in the map search bar: "Missione" tab, no type filter, then scroll to its row and flash it.
+  const missionListRef = useRef(null);
+  const [highlightMissionId, setHighlightMissionId] = useState('');
+  useEffect(() => {
+    const missionId = missionFocus?.missionId;
+    if (!missionId) return undefined;
+    setActiveTab('mission');
+    setTaskFilter('all');
+    setOpenSelectId(null);
+    setHighlightMissionId(missionId);
+    let frame = 0;
+    let tries = 0;
+    // The row shows up after the tab / filter change renders: look for it for a few frames.
+    const scrollToRow = () => {
+      const row = missionListRef.current?.querySelector(`[data-mission-id="${CSS.escape(missionId)}"]`);
+      if (row) row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      else if (tries++ < 30) frame = requestAnimationFrame(scrollToRow);
+    };
+    frame = requestAnimationFrame(scrollToRow);
+    const timer = window.setTimeout(() => setHighlightMissionId(''), 2600);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+    };
+  }, [missionFocus]);
 
   useEffect(() => {
     const airportId = logisticAirportFocus?.airportId;
@@ -550,7 +578,8 @@ export default function MapOperationsPanel({
             : getCoords(isBuildMission(mission.type)
               ? findBuildAirport(mission.zoneId)
               : zoneById.get(mission.zoneId)));
-          if (distanceNm != null && distanceNm > radiusNm) return null;
+          // The mission picked in the search bar stays listed even outside the radius.
+          if (distanceNm != null && distanceNm > radiusNm && mission.id !== missionFocus?.missionId) return null;
           return { kind: 'hidc', mission, distanceNm };
         })
         .filter(Boolean)
@@ -632,6 +661,7 @@ export default function MapOperationsPanel({
     taskFilter,
     hidcMissions,
     airports,
+    missionFocus,
   ]);
 
   const logisticRows = useMemo(() => {
@@ -978,7 +1008,7 @@ export default function MapOperationsPanel({
       )}
 
       <div className={`map-ops-section__results${activeTab === 'mission' ? ' map-ops-section__results--mission' : ''}`}>
-      <div className="map-ops-section__list">
+      <div className="map-ops-section__list" ref={missionListRef}>
         {activeTab === 'mission' && hidcMissions && (
           <>
             {missionError && <div className="hidc-mission-error" role="alert">{missionError}</div>}
@@ -986,6 +1016,7 @@ export default function MapOperationsPanel({
               <HidcActiveMission
                 key={assignment.id}
                 assignment={assignment}
+                highlighted={highlightMissionId === assignment.missionId}
                 busy={missionBusyId === assignment.id}
                 onAbandon={handleAbandonMission}
                 onSelectZone={() => selectMissionPlace(assignment)}
@@ -1026,6 +1057,7 @@ export default function MapOperationsPanel({
                   <HidcMissionRow
                     key={row.mission.id}
                     mission={row.mission}
+                    highlighted={highlightMissionId === row.mission.id}
                     distance={formatRowDistance(row.distanceNm)}
                     durationMin={hidcMissions?.rules?.durationMin}
                     canAccept={canAcceptMission}

@@ -865,6 +865,29 @@
   padding-right: 32px;
 }
 
+/* Mission picked in the map search bar: a yellow ring that fades out (MapOperationsPanel missionFocus). */
+.hidc-mission.is-highlighted {
+  animation: hidc-mission-flash 2.6s ease-out;
+}
+
+@keyframes hidc-mission-flash {
+  0%, 35% {
+    box-shadow: inset 0 0 0 2px rgba(250, 204, 21, 0.9);
+    background-color: rgba(250, 204, 21, 0.1);
+  }
+  100% {
+    box-shadow: inset 0 0 0 2px rgba(250, 204, 21, 0);
+    background-color: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hidc-mission.is-highlighted {
+    animation: none;
+    box-shadow: inset 0 0 0 2px rgba(250, 204, 21, 0.9);
+  }
+}
+
 /* The closed filter drawer overflows to the right: never let focus scroll the panel sideways. */
 .map-ops-section__results--mission {
   overflow-x: clip;
