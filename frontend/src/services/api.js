@@ -929,6 +929,11 @@ export async function getAircraftTracks() {
   return fetchAPI('/aircraft-tracks');
 }
 
+/** GCI BRAA hooks of the signed-in user ([{ id, player, target }], full list), sent to the pilots in game. */
+export async function setGciBraaHooks(hooks) {
+  return fetchAPI('/gci/braa', { method: 'PUT', body: JSON.stringify({ hooks }) });
+}
+
 export async function spawnTanker(keyword, wp1Lat, wp1Lon, wp2Lat, wp2Lon) {
   return fetchAPI('/tanker/spawn', {
     method: 'POST',
@@ -1392,4 +1397,13 @@ export async function castHidcRegionBallot(voteId, target, from) {
     method: 'POST',
     body: JSON.stringify({ target, from }),
   });
+}
+
+// Easter egg: Christmas sleigh on the map (+XP once a day).
+export async function getSantaSleigh() {
+  return fetchAPI('/hidc/easter/santa');
+}
+
+export async function claimSantaSleigh() {
+  return fetchAPI('/hidc/easter/santa/claim', { method: 'POST', body: JSON.stringify({}) });
 }

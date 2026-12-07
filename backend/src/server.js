@@ -63,6 +63,7 @@ import { createDiscordGateway } from './services/discordGateway.js';
 import { createDiscordLinkHelp } from './services/discordLinkHelp.js';
 import { proxyCartoBasemapTile } from './services/cartoBasemapProxy.js';
 import { createAircraftTracks } from './services/aircraftTracks.js';
+import { createGciBraa } from './services/gciBraa.js';
 import {
   LIDC_EXPORT_FILES,
   exportPendingWarehouseOps,
@@ -188,6 +189,9 @@ const SHIP_POSITIONS_FILE = resolveDbridgeExportFile('SHIP_POSITIONS_FILE', 'Exp
 // Real-time BLUE aircraft tracks (DBRIDGE_Tracks.lua), polled by services/aircraftTracks.js.
 const AIRCRAFT_TRACKS_FILE = resolveDbridgeExportFile('AIRCRAFT_TRACKS_FILE', 'Export_Aircraft_Tracks.json');
 const aircraftTracks = createAircraftTracks({ io, file: AIRCRAFT_TRACKS_FILE });
+// GCI BRAA hooked on a player from the map, sent to that pilot in game (DBRIDGE_Gci.lua reads the file).
+const GCI_BRAA_FILE = resolveDbridgeExportFile('GCI_BRAA_FILE', 'Export_Gci_Braa.json');
+const gciBraa = createGciBraa({ file: GCI_BRAA_FILE, getTracks: () => aircraftTracks.getState() });
 // Important campaign events (DBRIDGE_Notify.lua) forwarded to the Discord channel DISCORD_NOTIFY_CHANNEL_ID.
 const DCORE_NOTIFICATIONS_FILE = resolveDbridgeExportFile('DCORE_NOTIFICATIONS_FILE', 'Export_Notifications.json');
 
@@ -3880,6 +3884,11 @@ app.get('/api/aircraft-tracks', (req, res) => {
 });
 
 /**
+ * PUT /api/gci/braa - BRAA hooks of the signed-in GCI (player track -> target track), sent in game.
+ */
+gciBraa.registerRoutes(app);
+
+/**
  * GET /api/ship-positions - Civilian and BLUE ship positions exported by DNAVAL.
  */
 app.get('/api/ship-positions', (req, res) => {
@@ -6387,6 +6396,7 @@ syncElintContactsFromFile();
 syncDbuildSitesFromFile();
 syncShipPositionsFromFile();
 aircraftTracks.start();
+gciBraa.start();
 exportPendingWarehouseOps();
 hidcAirportLogistics.exportHidcLogisticsOrders();
 hidcAirportLogistics.syncDcoreRedeemedOrders();

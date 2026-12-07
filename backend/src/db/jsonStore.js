@@ -25,6 +25,7 @@ export const DOC = Object.freeze({
   HIDC_CARGO_MISSIONS: 'hidc.cargo-missions',
   HIDC_AIRLIFT: 'hidc.airlift',
   HIDC_DEV_LEVELS: 'hidc.dev-levels',
+  HIDC_EASTER_EGGS: 'hidc.easter-eggs',
   LIDC_WAREHOUSE_OPS: 'lidc.warehouse-ops',
   ATC_BOARD: 'atc.board',
   ATC_HISTORY: 'atc.history',

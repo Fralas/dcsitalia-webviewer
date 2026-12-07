@@ -1,0 +1,118 @@
+/*
+ * Christmas easter egg (SantaSleigh.jsx): a DOM marker drawn exactly like a friendly player track
+ * (useAircraftTracksLayer: at its altitude, square symbol, 60 s speed vector, history dots, .gci-label data block).
+ * The marker box is the click target, as big as the track hit circle.
+ */
+
+.santa-sleigh {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 24px;
+  height: 24px;
+  cursor: pointer;
+  outline: none;
+}
+
+.santa-icon {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 24px;
+  height: 24px;
+  transform-origin: 50% 50%;
+}
+
+.santa-icon svg {
+  display: block;
+}
+
+/* gci-leaders-layer: 1.5px, track blue, 0.95 for players, round cap. */
+.santa-leader {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  height: 1.5px;
+  margin-top: -0.75px;
+  border-radius: 1px;
+  background: #60a5fa;
+  opacity: 0.95;
+  transform-origin: 0 50%;
+  pointer-events: none;
+}
+
+/* Drop line to the ground on the tilted map (tracks overlay: 1 px dashed, 0.3). */
+.santa-stalk {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  height: 1px;
+  margin-top: -0.5px;
+  background: repeating-linear-gradient(90deg, #60a5fa 0 2px, transparent 2px 5px);
+  opacity: 0.3;
+  transform-origin: 0 50%;
+  pointer-events: none;
+}
+
+/* gci-trails-layer: track-blue dots, opacity 0.6 * age. */
+.santa-trail-dot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  border-radius: 50%;
+  background: #60a5fa;
+  pointer-events: none;
+}
+
+/* Label placed like the track data blocks: 11px right, 8px up from the symbol centre. */
+.santa-label {
+  left: 50%;
+  top: 50%;
+  transform: translate(11px, -8px);
+}
+
+/* Already claimed today: dimmed like a BLUE AI track. */
+.santa-sleigh.is-claimed .santa-icon,
+.santa-sleigh.is-claimed .santa-leader {
+  opacity: 0.55;
+}
+
+.santa-sleigh.is-claimed .santa-label {
+  color: rgba(147, 197, 253, 0.7);
+}
+
+.santa-bubble {
+  position: absolute;
+  left: 50%;
+  bottom: 22px;
+  transform: translate(-50%, 6px);
+  width: max-content;
+  max-width: 240px;
+  padding: 5px 9px;
+  border-radius: 4px;
+  border: 1px solid rgba(96, 165, 250, 0.45);
+  background: rgba(8, 12, 16, 0.92);
+  color: #dbeafe;
+  font: 600 11px/1.3 ui-monospace, 'SFMono-Regular', Consolas, monospace;
+  text-align: center;
+  white-space: normal;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.santa-bubble.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.santa-bubble.is-ok {
+  border-color: rgba(74, 222, 128, 0.6);
+  color: #bbf7d0;
+}
+
+.santa-bubble.is-warn {
+  border-color: rgba(248, 113, 113, 0.6);
+  color: #fecaca;
+}

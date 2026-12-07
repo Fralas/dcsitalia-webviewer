@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
+import { useUser } from '../../contexts/UserContext';
+import { setGciBraaHooks } from '../../services/api';
 import {
   aspectLabel,
   bearingMagnetic,
@@ -7,6 +9,7 @@ import {
   M_PER_NM,
   pad3,
 } from './gciGeo';
+import { projectAircraft } from './gciProject';
 import { trackCallsign } from './useAircraftTracksLayer';
 import './GciTools.css';
 
@@ -17,22 +20,27 @@ import './GciTools.css';
  * measurement follows it as it flies. When the target is a track the label gives Bearing (magnetic) / Range (NM),
  * Altitude and Aspect (HOT / FLANK / BEAM / DRAG) seen from the origin; otherwise bearing / range only.
  * Only the clicks that start or finish a measurement are captured. Esc or right click cancels; × removes one.
+ * In game: a signed-in user's measure that starts on a BLUE player and ends on another track is sent to the site
+ * (PUT /api/gci/braa) and from there to DCS (DBRIDGE_Gci.lua), which gives that pilot the BRAA in a message
+ * (up to 3 targets per pilot). The label then says "IN GAME". Guests keep the measures on the map only.
+ * Drawn on an overlay canvas: an end anchored to an aircraft sits at its real altitude like the track symbol
+ * (gciProject.js), a free end on the ground, so the line stays attached to the tracks on the tilted 3D map.
  */
 
-const SRC = 'gci-braa-src';
-const LINE_LAYER = 'gci-braa-line';
-const POINT_LAYER = 'gci-braa-points';
-const BRAA_LAYERS = [LINE_LAYER, POINT_LAYER];
 const SNAP_PX = 16;
 const MAX_MEASURES = 8;
 const COLOR = '#facc15';
+const HOOK_SYNC_MS = 2000;      // checks the measures for changes
+const HOOK_HEARTBEAT_MS = 25000; // re-sends the same hooks: the site drops them after 75 s without news
 
 const TEXT = {
   it: {
     remove: 'Rimuovi',
+    inGame: '> IN GAME',
   },
   en: {
     remove: 'Remove',
+    inGame: '> IN GAME',
   },
 };
 
@@ -51,6 +59,9 @@ export default function GciTools({ map, tracks, visible, language = 'it' }) {
   const redrawRef = useRef(() => {});
   const languageRef = useRef(language);
   languageRef.current = language;
+  const { user } = useUser();
+  const userId = user?.id || null;
+  const sentRef = useRef(new Set()); // measure ids the site accepted for the game
 
   /** End point -> { pos: [lon, lat], track } (anchored ends follow the aircraft; last position if it vanished). */
   const resolve = useCallback((end) => {
@@ -64,12 +75,16 @@ export default function GciTools({ map, tracks, visible, language = 'it' }) {
     return { pos: end.pos, track: null };
   }, [tracks]);
 
+  /** Screen point of a resolved end: the aircraft at its altitude, otherwise the ground. */
+  const screenOf = useCallback((end) => (end.track ? projectAircraft(map, end.track) : map.project(end.pos)), [map]);
+
   /** Screen point -> end point, snapped to the nearest track within SNAP_PX. */
   const pickEnd = useCallback((point) => {
     let best = null;
     let bestD = SNAP_PX;
     (tracks?.getTracks() || []).forEach((track) => {
-      const p = map.project([track.lon, track.lat]);
+      const p = projectAircraft(map, track);
+      if (!p) return;
       const d = Math.hypot(p.x - point.x, p.y - point.y);
       if (d <= bestD) {
         bestD = d;
@@ -81,54 +96,22 @@ export default function GciTools({ map, tracks, visible, language = 'it' }) {
     return { trackId: null, pos: [ll.lng, ll.lat] };
   }, [map, tracks]);
 
-  // Layers, labels and redraw.
+  // Overlay canvas (line and end points), labels and redraw.
   useEffect(() => {
     if (!map) return undefined;
     let disposed = false;
+    const container = map.getContainer();
+    // Above the tracks overlay (it is inserted right after the map canvas, this one after it).
+    const canvas = document.createElement('canvas');
+    canvas.className = 'gci-braa-canvas';
+    const tracksCanvas = container.querySelector('.gci-tracks-canvas');
+    (tracksCanvas || map.getCanvas()).after(canvas);
+    const ctx = canvas.getContext('2d');
     const labelRoot = document.createElement('div');
     labelRoot.className = 'gci-braa-labels';
-    map.getContainer().appendChild(labelRoot);
+    container.appendChild(labelRoot);
     labelRootRef.current = labelRoot;
     const labelEls = labelElsRef.current;
-
-    // Layers only after the map `load`: touching sources earlier keeps the map "loading" and delays FrontlineMap's
-    // own `load` setup (zones, airports...).
-    let mapLoaded = map.loaded() || Boolean(map.getLayer('zones-hit-layer'));
-    let lastWasEmpty = true;
-    const ensureLayers = () => {
-      if (disposed || !mapLoaded) return false;
-      if (map.getSource(SRC)) return true;
-      map.addSource(SRC, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-      map.addLayer({
-        id: LINE_LAYER,
-        type: 'line',
-        source: SRC,
-        filter: ['==', ['geometry-type'], 'LineString'],
-        layout: { 'line-cap': 'round' },
-        paint: { 'line-color': COLOR, 'line-width': 2, 'line-dasharray': [3, 2], 'line-opacity': 0.95 },
-      });
-      map.addLayer({
-        id: POINT_LAYER,
-        type: 'circle',
-        source: SRC,
-        filter: ['==', ['geometry-type'], 'Point'],
-        paint: {
-          'circle-radius': 3.5,
-          'circle-color': COLOR,
-          'circle-stroke-color': '#0b0b0f',
-          'circle-stroke-width': 1.5,
-        },
-      });
-      return true;
-    };
-
-    // Keep the measurements above every other layer (tracks included).
-    const bringToTop = () => {
-      if (disposed || BRAA_LAYERS.some((id) => !map.getLayer(id))) return;
-      const order = map.style?._order;
-      if (Array.isArray(order) && BRAA_LAYERS.every((id, i) => order[order.length - BRAA_LAYERS.length + i] === id)) return;
-      BRAA_LAYERS.forEach((id) => map.moveLayer(id));
-    };
 
     const labelFor = (key, onRemove) => {
       let el = labelEls.get(key);
@@ -156,9 +139,37 @@ export default function GciTools({ map, tracks, visible, language = 'it' }) {
       return el;
     };
 
+    const fitCanvas = () => {
+      const width = container.clientWidth;
+      const height = container.clientHeight;
+      const dpr = window.devicePixelRatio || 1;
+      const w = Math.round(width * dpr);
+      const h = Math.round(height * dpr);
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+        canvas.style.width = `${width}px`;
+        canvas.style.height = `${height}px`;
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return { width, height };
+    };
+
+    const drawPoint = (p) => {
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 3.5, 0, Math.PI * 2);
+      ctx.fillStyle = COLOR;
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = '#0b0b0f';
+      ctx.stroke();
+    };
+
     const redraw = () => {
       if (disposed) return;
-      const features = [];
+      const { width, height } = fitCanvas();
+      ctx.clearRect(0, 0, width, height);
       const seen = new Set();
       const entries = measuresRef.current.map((m) => ({ key: m.id, from: m.from, to: m.to, removable: true }));
       if (pendingRef.current) {
@@ -167,16 +178,27 @@ export default function GciTools({ map, tracks, visible, language = 'it' }) {
 
       entries.forEach((entry) => {
         const from = resolve(entry.from);
+        const a = screenOf(from);
         if (!entry.to) {
-          features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: from.pos }, properties: {} });
+          if (a) drawPoint(a);
           return;
         }
         const to = resolve(entry.to);
-        features.push(
-          { type: 'Feature', geometry: { type: 'LineString', coordinates: [from.pos, to.pos] }, properties: {} },
-          { type: 'Feature', geometry: { type: 'Point', coordinates: from.pos }, properties: {} },
-          { type: 'Feature', geometry: { type: 'Point', coordinates: to.pos }, properties: {} },
-        );
+        const b = screenOf(to);
+        if (a && b) {
+          ctx.globalAlpha = 0.95;
+          ctx.strokeStyle = COLOR;
+          ctx.lineWidth = 2;
+          ctx.lineCap = 'round';
+          ctx.setLineDash([6, 4]);
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+        if (a) drawPoint(a);
+        if (b) drawPoint(b);
 
         const brg = pad3(bearingMagnetic(from.pos, to.pos));
         const rng = formatRange(distanceM(from.pos, to.pos));
@@ -188,6 +210,7 @@ export default function GciTools({ map, tracks, visible, language = 'it' }) {
           lines = [`BR ${brg}/${rng}`];
         }
         if (to.track) lines.push(trackCallsign(to.track, languageRef.current));
+        if (sentRef.current.has(entry.key)) lines.push(TEXT[languageRef.current === 'en' ? 'en' : 'it'].inGame);
 
         const el = labelFor(entry.key, entry.removable ? () => {
           measuresRef.current = measuresRef.current.filter((m) => m.id !== entry.key);
@@ -198,10 +221,13 @@ export default function GciTools({ map, tracks, visible, language = 'it' }) {
         if (span.textContent !== text) span.textContent = text;
         // Saved measurements: label at mid line, clear of the track data blocks. Pending one: next to the cursor.
         const anchor = entry.key === 'pending'
-          ? map.project(to.pos)
-          : map.project([(from.pos[0] + to.pos[0]) / 2, (from.pos[1] + to.pos[1]) / 2]);
-        const dx = entry.key === 'pending' ? 14 : 8;
-        el.style.transform = `translate(${Math.round(anchor.x + dx)}px, ${Math.round(anchor.y + 6)}px)`;
+          ? b
+          : (a && b ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } : null);
+        el.style.display = anchor ? '' : 'none';
+        if (anchor) {
+          const dx = entry.key === 'pending' ? 14 : 8;
+          el.style.transform = `translate(${Math.round(anchor.x + dx)}px, ${Math.round(anchor.y + 6)}px)`;
+        }
         el.classList.toggle('is-pending', entry.key === 'pending');
         seen.add(entry.key);
       });
@@ -212,43 +238,30 @@ export default function GciTools({ map, tracks, visible, language = 'it' }) {
           labelEls.delete(key);
         }
       });
-
-      // No measurements: one empty update, then nothing (redraw runs on every track frame and map move).
-      const isEmpty = features.length === 0;
-      if (isEmpty && lastWasEmpty) return;
-      if (ensureLayers()) {
-        map.getSource(SRC)?.setData({ type: 'FeatureCollection', features });
-        lastWasEmpty = isEmpty;
-      }
     };
     redrawRef.current = redraw;
 
-    const onLoad = () => {
-      mapLoaded = true;
-      lastWasEmpty = false;
-      redraw();
-    };
-    if (!mapLoaded) map.once('load', onLoad);
-    map.on('styledata', bringToTop);
-    map.on('move', redraw);
+    // Every map frame (camera, terrain) and every track frame.
+    map.on('render', redraw);
+    map.on('resize', redraw);
     const unsubscribe = tracks?.subscribe(() => redraw());
     redraw();
 
     return () => {
       disposed = true;
       unsubscribe?.();
+      canvas.remove();
       labelRoot.remove();
       labelEls.clear();
       redrawRef.current = () => {};
       try {
-        map.off('load', onLoad);
-        map.off('styledata', bringToTop);
-        map.off('move', redraw);
+        map.off('render', redraw);
+        map.off('resize', redraw);
       } catch {
         // map already removed
       }
     };
-  }, [map, tracks, resolve]);
+  }, [map, tracks, resolve, screenOf]);
 
   // Always armed while the aircraft layer is on. Capture phase on the map container: the clicks that start or
   // finish a measurement never reach MapLibre (nor the zone / airport click handlers); every other click passes.
@@ -261,7 +274,10 @@ export default function GciTools({ map, tracks, visible, language = 'it' }) {
       const rect = canvas.getBoundingClientRect();
       return { x: event.clientX - rect.left, y: event.clientY - rect.top };
     };
-    const onMapSurface = (event) => Boolean(event.target?.closest?.('.maplibregl-canvas-container'));
+    // The Christmas sleigh (SantaSleigh.jsx) is a marker inside the canvas container: never a BRAA end.
+    const onMapSurface = (event) => Boolean(
+      event.target?.closest?.('.maplibregl-canvas-container') && !event.target.closest('.santa-sleigh'),
+    );
     const swallow = (event) => {
       event.stopPropagation();
       event.preventDefault();
@@ -321,6 +337,58 @@ export default function GciTools({ map, tracks, visible, language = 'it' }) {
     };
   }, [map, visible, pickEnd]);
 
+  // In game: the measures from a BLUE player to a track become hooks for that pilot (signed-in users only).
+  useEffect(() => {
+    if (!userId) return undefined;
+    let disposed = false;
+    let lastSent = '[]';
+    let lastSentAt = 0;
+    let busy = false;
+
+    const currentHooks = () => measuresRef.current
+      .filter((m) => m.from.trackId && m.to?.trackId && m.from.trackId !== m.to.trackId)
+      .filter((m) => {
+        const player = tracks?.getTrack(m.from.trackId);
+        // A track that vanished for a tick keeps its hook (the site keeps it while the target was known).
+        return !player || (player.player && player.side !== 'red');
+      })
+      .map((m) => ({ id: m.id, player: m.from.trackId, target: m.to.trackId }));
+
+    const send = (hooks, body) => {
+      busy = true;
+      setGciBraaHooks(hooks)
+        .then((result) => {
+          if (disposed) return;
+          lastSent = body;
+          lastSentAt = Date.now();
+          sentRef.current = new Set(Array.isArray(result?.accepted) ? result.accepted : []);
+          redrawRef.current();
+        })
+        .catch(() => {
+          // retried at the next check
+        })
+        .finally(() => { busy = false; });
+    };
+
+    const check = () => {
+      if (busy || disposed) return;
+      const hooks = currentHooks();
+      const body = JSON.stringify(hooks);
+      const stale = hooks.length > 0 && Date.now() - lastSentAt > HOOK_HEARTBEAT_MS;
+      if (body !== lastSent || stale) send(hooks, body);
+    };
+
+    check();
+    const timer = window.setInterval(check, HOOK_SYNC_MS);
+    return () => {
+      disposed = true;
+      window.clearInterval(timer);
+      // Leaving the map (or logging out): the pilots stop getting this GCI's calls at once.
+      if (lastSent !== '[]') setGciBraaHooks([]).catch(() => {});
+      sentRef.current = new Set();
+    };
+  }, [userId, tracks]);
+
   // Turning the aircraft layer off removes the measurements too.
   useEffect(() => {
     if (visible) return;
@@ -328,6 +396,6 @@ export default function GciTools({ map, tracks, visible, language = 'it' }) {
     redrawRef.current();
   }, [visible]);
 
-  // Everything is drawn on the map (layers + DOM labels): no React output.
+  // Everything is drawn on the map (overlay canvas + DOM labels): no React output.
   return null;
 }

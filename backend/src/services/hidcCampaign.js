@@ -31,6 +31,7 @@ import { createHidcAirLift, AIRLIFT_AIRCRAFT } from './hidcAirLift.js';
 import { PILOT_ASSET_UNLOCKS } from '../config/pilotUnlocks.config.js';
 import { createHidcCargoMissions, readDeliveriesFile } from './hidcCargoMissions.js';
 import { createHidcVoteDiscord } from './hidcVoteDiscord.js';
+import { createHidcSantaSleigh } from './hidcSantaSleigh.js';
 
 const LINK_CODE_PATTERN = /^HIDC-[A-Z0-9]{6}$/;
 const LINK_CODE_TTL_MS = 15 * 60 * 1000;
@@ -1105,14 +1106,16 @@ export function createHidcCampaign(deps) {
     };
   }
 
-  // Zone missions + cargo transports: both add to the pilot level.
+  // Zone missions + cargo transports + the Christmas sleigh easter egg: all add to the pilot level.
   function missionXpFor(discordId) {
-    return discordId ? sumXp(missions.xpFor(discordId), cargo.xpFor(discordId)) : { total: 0, completed: 0, byType: {} };
+    if (!discordId) return { total: 0, completed: 0, byType: {} };
+    return sumXp(sumXp(missions.xpFor(discordId), cargo.xpFor(discordId)), santa.xpFor(discordId));
   }
 
   function allMissionXp() {
     const out = { ...missions.allXp() };
     Object.entries(cargo.allXp()).forEach(([discordId, row]) => { out[discordId] = sumXp(out[discordId], row); });
+    Object.entries(santa.allXp()).forEach(([discordId, row]) => { out[discordId] = sumXp(out[discordId], row); });
     return out;
   }
 
@@ -1153,6 +1156,11 @@ export function createHidcCampaign(deps) {
     flewSince,
     emit: deps.emit,
     pushFeed: deps.pushFeed,
+  });
+
+  // Easter egg: Santa's sleigh pulled by rats, +30 XP once a day until early January.
+  const santa = createHidcSantaSleigh({
+    getZones: () => (typeof deps.getZones === 'function' ? deps.getZones() : []),
   });
 
   // "Trasporto cargo" (tab Produzione): full production points -> nearest BLUE airport.
@@ -1323,6 +1331,22 @@ export function createHidcCampaign(deps) {
   }
 
   function registerRoutes(app) {
+    // Easter egg status is public (guests see the sleigh too); claiming needs a Discord login.
+    app.get('/api/hidc/easter/santa', (req, res) => {
+      res.set('Cache-Control', 'no-store');
+      res.json(santa.getStatus(req.session?.user || null));
+    });
+
+    app.post('/api/hidc/easter/santa/claim', (req, res) => {
+      const user = requireUser(req, res);
+      if (!user) return;
+      try {
+        res.json(santa.claim(user));
+      } catch (error) {
+        sendError(res, error);
+      }
+    });
+
     app.get('/api/hidc/pilot/me', (req, res) => {
       const user = requireUser(req, res);
       if (!user) return;

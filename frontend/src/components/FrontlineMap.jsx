@@ -26,6 +26,7 @@ import tankIcon from '../assets/tank-icon.svg';
 import socketService from '../services/socket';
 import useAircraftTracksLayer from './map/useAircraftTracksLayer';
 import GciTools from './map/GciTools';
+import SantaSleigh from './map/SantaSleigh';
 import { acceptDcsarTask, acceptMission, cancelDbuildPlacement, cancelMission, completeDcsarTask, completeMission, composeAirportLogisticsMission, confirmDbuildPlacement, createDbuildPlacement, createOrder, getAirliftPlayers, getAirportOccupancy, getCombatMissions, getConvoys, getDcsar, getDbuildCatalog, getDbuildPlacements, getElintContacts, getFeed, getFrontlineZones, getHidcLogisticsAlerts, getLogisticsRouteVisibility, getMissions, getPilotUnlocks, getServerTime, getTankerOptions, getTankerRoutes, purchaseAirportLogistics, setAirportLogisticsRoutePriority, getProductionPoints, getShipPositions, getSpawnOptions, getWebSpawnMarkers, requestProductionPointUpgrade, retrieveProductionPointCrates, spawnAirportInfantry, spawnAirportCrate, spawnAirportCrateBundle, spawnMapAction, spawnTanker, updateAirportOrder } from '../services/api';
 import ZoneMissionCard from './map/ZoneMissionCard';
 import LiveFeedPanel from './map/LiveFeedPanel';
@@ -5437,6 +5438,7 @@ function MapLibreFlatMapView({
       )}
       <HidcMapElintLabels map={mapInstance} contacts={elintContacts} language={language} />
       <GciTools map={mapInstance} tracks={aircraftTracks} visible={showAircraft} language={language} />
+      <SantaSleigh map={mapInstance} language={language} />
       <HidcMapZoneNumberLabels
         map={mapInstance}
         zones={zones}

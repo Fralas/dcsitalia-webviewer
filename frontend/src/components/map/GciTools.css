@@ -4,6 +4,13 @@
   cursor: crosshair !important;
 }
 
+.gci-braa-canvas {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+
 .gci-braa-labels {
   position: absolute;
   inset: 0;

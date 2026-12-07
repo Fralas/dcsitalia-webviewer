@@ -1,5 +1,13 @@
 /* GCI data blocks next to the aircraft tracks (useAircraftTracksLayer.js), positioned imperatively. */
 
+/* Track symbols, leaders and history dots at the real altitude, over the map canvas. */
+.gci-tracks-canvas {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+
 .gci-labels {
   position: absolute;
   inset: 0;
