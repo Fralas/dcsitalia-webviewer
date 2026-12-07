@@ -5,7 +5,7 @@ import { formatAltitude, formatType, projectTrack } from './gciGeo';
 import './GciTracks.css';
 
 /**
- * Real-time BLUE aircraft on the MapLibre map, drawn like a GCI scope
+ * Real-time aircraft on the MapLibre map (BLUE + anonymous RED), drawn like a GCI scope
  * (DCORE DBRIDGE_Tracks.lua -> backend aircraftTracks.js).
  *
  *  - track symbol (square = airplane, circle = helicopter), velocity leader (60 s of travel),
@@ -28,17 +28,30 @@ const HIT_LAYER = 'gci-tracks-hit-layer';
 const LAYERS = [TRAIL_LAYER, LEADER_LAYER, TRACK_LAYER, HIT_LAYER];
 const PLANE_IMAGE_ID = 'gci-track-plane';
 const HELI_IMAGE_ID = 'gci-track-heli';
+const RED_PLANE_IMAGE_ID = 'gci-track-plane-red';
+const RED_HELI_IMAGE_ID = 'gci-track-heli-red';
 const FRAME_MS = 250;
 const LEADER_SEC = 60;
 const TRAIL_POINTS = 6;
 const TRACK_COLOR = '#60a5fa';
+const RED_COLOR = '#f87171';
+const SIDE_COLOR = ['case', ['==', ['get', 'red'], 1], RED_COLOR, TRACK_COLOR];
 
+// Friendly: square (airplane) / circle (helicopter). Hostile: diamond (airplane) / circle, in red.
 const PLANE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
 <rect x="5" y="5" width="14" height="14" fill="rgba(96,165,250,0.18)" stroke="#0b1220" stroke-width="4"/>
 <rect x="5" y="5" width="14" height="14" fill="none" stroke="${TRACK_COLOR}" stroke-width="2"/></svg>`;
 const HELI_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
 <circle cx="12" cy="12" r="7" fill="rgba(96,165,250,0.18)" stroke="#0b1220" stroke-width="4"/>
 <circle cx="12" cy="12" r="7" fill="none" stroke="${TRACK_COLOR}" stroke-width="2"/></svg>`;
+const RED_PLANE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+<path d="M12 3 L21 12 L12 21 L3 12 Z" fill="rgba(248,113,113,0.18)" stroke="#0b1220" stroke-width="4" stroke-linejoin="round"/>
+<path d="M12 3 L21 12 L12 21 L3 12 Z" fill="none" stroke="${RED_COLOR}" stroke-width="2" stroke-linejoin="round"/></svg>`;
+const RED_HELI_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+<circle cx="12" cy="12" r="7" fill="rgba(248,113,113,0.18)" stroke="#0b1220" stroke-width="4"/>
+<circle cx="12" cy="12" r="7" fill="none" stroke="${RED_COLOR}" stroke-width="2"/></svg>`;
+
+const isRed = (track) => track.side === 'red';
 
 const EMPTY_FC = { type: 'FeatureCollection', features: [] };
 
@@ -51,7 +64,9 @@ function loadSvgImage(markup) {
   });
 }
 
+/** Data block title: pilot name, AI unit name, or just the aircraft type for RED (no callsign on the public site). */
 export function trackCallsign(track, language = 'it') {
+  if (isRed(track)) return formatType(track.type) || (language === 'en' ? 'Unknown' : 'Sconosciuto');
   if (track.player && track.name) return track.name;
   return `${language === 'en' ? 'AI' : 'IA'} ${track.id}`;
 }
@@ -99,11 +114,12 @@ export default function useAircraftTracksLayer(map, visible, language = 'it') {
           trails.delete(track.id);
           return;
         }
-        const list = trails.get(track.id) || [];
+        const entry = trails.get(track.id) || { red: isRed(track), points: [] };
+        const list = entry.points;
         const last = list[list.length - 1];
         if (!last || last[0] !== track.lon || last[1] !== track.lat) list.push([track.lon, track.lat]);
         while (list.length > TRAIL_POINTS) list.shift();
-        trails.set(track.id, list);
+        trails.set(track.id, entry);
       });
       [...trails.keys()].forEach((id) => { if (!alive.has(id)) trails.delete(id); });
 
@@ -170,9 +186,13 @@ export default function useAircraftTracksLayer(map, visible, language = 'it') {
             labelRoot.appendChild(el);
             labelEls.set(track.id, el);
           }
-          const text = `${trackCallsign(track, languageRef.current)}\n${trackDataLine(track)}\n${formatType(track.type)}`;
+          // RED: type + altitude/speed only (the title already is the type).
+          const text = isRed(track)
+            ? `${trackCallsign(track, languageRef.current)}\n${trackDataLine(track)}`
+            : `${trackCallsign(track, languageRef.current)}\n${trackDataLine(track)}\n${formatType(track.type)}`;
           if (el.textContent !== text) el.textContent = text;
-          el.classList.toggle('is-ai', !track.player);
+          el.classList.toggle('is-red', isRed(track));
+          el.classList.toggle('is-ai', !track.player && !isRed(track));
           el.classList.toggle('is-ground', !track.air);
           el.style.transform = `translate(${Math.round(x + 11)}px, ${Math.round(y - 8)}px)`;
         });
@@ -198,7 +218,9 @@ export default function useAircraftTracksLayer(map, visible, language = 'it') {
             properties: {
               id: track.id,
               heli: track.heli ? 1 : 0,
-              player: track.player ? 1 : 0,
+              red: isRed(track) ? 1 : 0,
+              // Full intensity: BLUE players and every RED track; BLUE AI dimmed.
+              bright: track.player || isRed(track) ? 1 : 0,
               air: track.air ? 1 : 0,
             },
           })),
@@ -211,18 +233,18 @@ export default function useAircraftTracksLayer(map, visible, language = 'it') {
               type: 'LineString',
               coordinates: [[track.lon, track.lat], projectTrack(track, LEADER_SEC)],
             },
-            properties: { player: track.player ? 1 : 0 },
+            properties: { bright: track.player || isRed(track) ? 1 : 0, red: isRed(track) ? 1 : 0 },
           })),
         });
         const trailFeatures = [];
         if (visibleRef.current) {
-          trailsRef.current.forEach((points) => {
+          trailsRef.current.forEach(({ red, points }) => {
             points.forEach((coordinates, index) => {
               trailFeatures.push({
                 type: 'Feature',
                 geometry: { type: 'Point', coordinates },
                 // Newest history dot ~0.6 opacity, oldest ~0.1.
-                properties: { age: (index + 1) / points.length },
+                properties: { age: (index + 1) / points.length, red: red ? 1 : 0 },
               });
             });
           });
@@ -282,6 +304,8 @@ export default function useAircraftTracksLayer(map, visible, language = 'it') {
       try {
         if (!map.hasImage(PLANE_IMAGE_ID)) map.addImage(PLANE_IMAGE_ID, await loadSvgImage(PLANE_SVG), { pixelRatio: 2 });
         if (!map.hasImage(HELI_IMAGE_ID)) map.addImage(HELI_IMAGE_ID, await loadSvgImage(HELI_SVG), { pixelRatio: 2 });
+        if (!map.hasImage(RED_PLANE_IMAGE_ID)) map.addImage(RED_PLANE_IMAGE_ID, await loadSvgImage(RED_PLANE_SVG), { pixelRatio: 2 });
+        if (!map.hasImage(RED_HELI_IMAGE_ID)) map.addImage(RED_HELI_IMAGE_ID, await loadSvgImage(RED_HELI_SVG), { pixelRatio: 2 });
       } catch (error) {
         console.error('Failed to initialize aircraft icons:', error);
         return;
@@ -296,7 +320,7 @@ export default function useAircraftTracksLayer(map, visible, language = 'it') {
         source: TRAIL_SRC,
         paint: {
           'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, 1.4, 9, 2.2],
-          'circle-color': TRACK_COLOR,
+          'circle-color': SIDE_COLOR,
           'circle-opacity': ['*', 0.6, ['get', 'age']],
         },
       });
@@ -306,9 +330,9 @@ export default function useAircraftTracksLayer(map, visible, language = 'it') {
         source: LEADER_SRC,
         layout: { 'line-cap': 'round' },
         paint: {
-          'line-color': TRACK_COLOR,
+          'line-color': SIDE_COLOR,
           'line-width': 1.5,
-          'line-opacity': ['case', ['==', ['get', 'player'], 1], 0.95, 0.55],
+          'line-opacity': ['case', ['==', ['get', 'bright'], 1], 0.95, 0.55],
         },
       });
       map.addLayer({
@@ -316,15 +340,21 @@ export default function useAircraftTracksLayer(map, visible, language = 'it') {
         type: 'symbol',
         source: TRACK_SRC,
         layout: {
-          'icon-image': ['case', ['==', ['get', 'heli'], 1], HELI_IMAGE_ID, PLANE_IMAGE_ID],
+          'icon-image': [
+            'case',
+            ['all', ['==', ['get', 'red'], 1], ['==', ['get', 'heli'], 1]], RED_HELI_IMAGE_ID,
+            ['==', ['get', 'red'], 1], RED_PLANE_IMAGE_ID,
+            ['==', ['get', 'heli'], 1], HELI_IMAGE_ID,
+            PLANE_IMAGE_ID,
+          ],
           'icon-size': ['interpolate', ['linear'], ['zoom'], 5, 0.8, 9, 1.05],
           'icon-allow-overlap': true,
           'icon-ignore-placement': true,
-          'symbol-sort-key': ['get', 'player'],
+          'symbol-sort-key': ['get', 'bright'],
         },
         paint: {
-          // AI tracks and aircraft on the ground are dimmed.
-          'icon-opacity': ['case', ['all', ['==', ['get', 'player'], 1], ['==', ['get', 'air'], 1]], 1, 0.55],
+          // BLUE AI tracks and aircraft on the ground are dimmed.
+          'icon-opacity': ['case', ['all', ['==', ['get', 'bright'], 1], ['==', ['get', 'air'], 1]], 1, 0.55],
         },
       });
       map.addLayer({

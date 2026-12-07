@@ -1,11 +1,10 @@
-import { Ambulance, Blend, Factory, Forklift, Plane, Satellite, Ship } from 'lucide-react';
+import { Blend, Forklift, Plane, Satellite, Ship } from 'lucide-react';
 import './MapFilterBar.css';
 
 const FILTER_ITEMS = [
   { key: 'showAto', icon: Blend, label: 'ATO', title: 'ATO' },
-  { key: 'showLogistics', icon: Forklift, label: 'Logistics', title: 'Logistics' },
-  { key: 'showDcsar', icon: Ambulance, label: 'CSAR', title: 'CSAR' },
-  { key: 'showProductionPoints', icon: Factory, label: 'Production Points', title: 'Production Points' },
+  // Also drives CSAR and production points (LOGISTICS_FILTER_GROUP in FrontlineMap.jsx).
+  { key: 'showLogistics', icon: Forklift, label: 'Logistics, CSAR and Production Points', title: 'Logistics · CSAR · Production Points' },
   { key: 'showShips', icon: Ship, label: 'Ships', title: 'Ships' },
   { key: 'showAircraft', icon: Plane, label: 'Aircraft', title: 'Aircraft' },
 ];

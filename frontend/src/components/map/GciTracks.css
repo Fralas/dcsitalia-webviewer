@@ -32,6 +32,14 @@
   color: rgba(219, 234, 254, 0.75);
 }
 
+.gci-label.is-red {
+  color: #fca5a5;
+}
+
+.gci-label.is-red::first-line {
+  color: #fee2e2;
+}
+
 .gci-label.is-ground {
   opacity: 0.6;
 }

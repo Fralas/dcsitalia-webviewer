@@ -157,6 +157,9 @@ function readStoredMapViewPrefs() {
   }
 }
 
+// Layers toggled together by the single "Logistics" button of the filter bar.
+const LOGISTICS_FILTER_GROUP = ['showLogistics', 'showDcsar', 'showProductionPoints'];
+
 function mergeMapFilters(storedFilters) {
   const next = { ...DEFAULT_MAP_FILTERS };
   if (!storedFilters || typeof storedFilters !== 'object') return next;
@@ -169,6 +172,8 @@ function mergeMapFilters(storedFilters) {
       next[key] = storedFilters[key];
     }
   });
+  // Older saved prefs could have CSAR / production points set apart: align them with the Logistics button.
+  LOGISTICS_FILTER_GROUP.forEach((key) => { next[key] = next.showLogistics; });
   return next;
 }
 
@@ -7822,7 +7827,14 @@ export default function FrontlineMap({ language = 'en', tacticalMapId, airportsD
                 filters={filters}
                 basemapMode={basemapMode}
                 basemapModeSatellite={BASEMAP_MODE_SATELLITE}
-                onToggleFilter={(key) => setFilters((current) => ({ ...current, [key]: !current[key] }))}
+                onToggleFilter={(key) => setFilters((current) => {
+                  // One "Logistics" button drives logistics routes, CSAR and production points together.
+                  if (LOGISTICS_FILTER_GROUP.includes(key)) {
+                    const next = !current.showLogistics;
+                    return LOGISTICS_FILTER_GROUP.reduce((acc, groupKey) => ({ ...acc, [groupKey]: next }), current);
+                  }
+                  return { ...current, [key]: !current[key] };
+                })}
                 onToggleBasemap={() => setBasemapMode((current) => (
                   current === BASEMAP_MODE_SATELLITE ? BASEMAP_MODE_DARK : BASEMAP_MODE_SATELLITE
                 ))}
