@@ -1,0 +1,37 @@
+/* GCI data blocks next to the aircraft tracks (useAircraftTracksLayer.js), positioned imperatively. */
+
+.gci-labels {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.gci-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  white-space: pre;
+  font: 600 10px/1.2 ui-monospace, 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  letter-spacing: 0.02em;
+  color: #93c5fd;
+  text-shadow: 0 0 2px #000, 0 0 4px rgba(0, 0, 0, 0.9);
+  will-change: transform;
+}
+
+.gci-label::first-line {
+  color: #dbeafe;
+  font-weight: 700;
+}
+
+.gci-label.is-ai {
+  color: rgba(147, 197, 253, 0.7);
+}
+
+.gci-label.is-ai::first-line {
+  color: rgba(219, 234, 254, 0.75);
+}
+
+.gci-label.is-ground {
+  opacity: 0.6;
+}

@@ -1,0 +1,56 @@
+/* BRAA measurement labels and cursor (GciTools.jsx). */
+
+.gci-braa-cursor {
+  cursor: crosshair !important;
+}
+
+.gci-braa-labels {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.gci-braa-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 3px 4px 3px 7px;
+  border-radius: 6px;
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  background: rgba(12, 12, 16, 0.82);
+  will-change: transform;
+}
+
+.gci-braa-label.is-pending {
+  border-style: dashed;
+  padding-right: 7px;
+}
+
+.gci-braa-label__text {
+  white-space: pre;
+  font: 700 11px/1.25 ui-monospace, 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  color: #facc15;
+}
+
+.gci-braa-label__remove {
+  pointer-events: auto;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 13px;
+  line-height: 16px;
+  cursor: pointer;
+}
+
+.gci-braa-label__remove:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}

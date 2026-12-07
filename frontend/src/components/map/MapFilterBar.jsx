@@ -1,4 +1,4 @@
-import { Ambulance, Blend, Factory, Forklift, Satellite, Ship } from 'lucide-react';
+import { Ambulance, Blend, Factory, Forklift, Plane, Satellite, Ship } from 'lucide-react';
 import './MapFilterBar.css';
 
 const FILTER_ITEMS = [
@@ -7,6 +7,7 @@ const FILTER_ITEMS = [
   { key: 'showDcsar', icon: Ambulance, label: 'CSAR', title: 'CSAR' },
   { key: 'showProductionPoints', icon: Factory, label: 'Production Points', title: 'Production Points' },
   { key: 'showShips', icon: Ship, label: 'Ships', title: 'Ships' },
+  { key: 'showAircraft', icon: Plane, label: 'Aircraft', title: 'Aircraft' },
 ];
 
 export default function MapFilterBar({

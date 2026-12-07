@@ -24,6 +24,8 @@ import airports from '../config/airports';
 import { importantWeaponsAirports, importantWeaponsCarriers, importantWeaponsHeliports } from '../config/weapons';
 import tankIcon from '../assets/tank-icon.svg';
 import socketService from '../services/socket';
+import useAircraftTracksLayer from './map/useAircraftTracksLayer';
+import GciTools from './map/GciTools';
 import { acceptDcsarTask, acceptMission, cancelDbuildPlacement, cancelMission, completeDcsarTask, completeMission, composeAirportLogisticsMission, confirmDbuildPlacement, createDbuildPlacement, createOrder, getAirliftPlayers, getAirportOccupancy, getCombatMissions, getConvoys, getDcsar, getDbuildCatalog, getDbuildPlacements, getElintContacts, getFeed, getFrontlineZones, getHidcLogisticsAlerts, getLogisticsRouteVisibility, getMissions, getPilotUnlocks, getServerTime, getTankerOptions, getTankerRoutes, purchaseAirportLogistics, setAirportLogisticsRoutePriority, getProductionPoints, getShipPositions, getSpawnOptions, getWebSpawnMarkers, requestProductionPointUpgrade, retrieveProductionPointCrates, spawnAirportInfantry, spawnAirportCrate, spawnAirportCrateBundle, spawnMapAction, spawnTanker, updateAirportOrder } from '../services/api';
 import ZoneMissionCard from './map/ZoneMissionCard';
 import LiveFeedPanel from './map/LiveFeedPanel';
@@ -140,6 +142,7 @@ const DEFAULT_MAP_FILTERS = {
   showDcsar: true,
   showProductionPoints: true,
   showShips: true,
+  showAircraft: true,
 };
 
 function readStoredMapViewPrefs() {
@@ -2650,6 +2653,7 @@ function MapLibreFlatMapView({
   onProductionPointSelect,
   ships,
   showShips,
+  showAircraft = true,
   language = 'it',
   spawnPlacementActive,
   onSpawnPlace,
@@ -2708,6 +2712,8 @@ function MapLibreFlatMapView({
   const mapRef = useRef(null);
   const domesOverlayRef = useRef(null);
   const [mapInstance, setMapInstance] = useState(null);
+  // Real-time BLUE aircraft (DBRIDGE_Tracks) drawn as GCI tracks: own sources/layers, no React re-render per update.
+  const aircraftTracks = useAircraftTracksLayer(mapInstance, showAircraft, language);
   const mapReadyNotifiedRef = useRef(false);
   const onMapReadyRef = useRef(onMapReady);
   onMapReadyRef.current = onMapReady;
@@ -5425,6 +5431,7 @@ function MapLibreFlatMapView({
         />
       )}
       <HidcMapElintLabels map={mapInstance} contacts={elintContacts} language={language} />
+      <GciTools map={mapInstance} tracks={aircraftTracks} visible={showAircraft} language={language} />
       <HidcMapZoneNumberLabels
         map={mapInstance}
         zones={zones}
@@ -7719,6 +7726,7 @@ export default function FrontlineMap({ language = 'en', tacticalMapId, airportsD
                       onProductionPointSelect={handleProductionPointSelect}
                       ships={mapShipsWithDebug}
                       showShips={filters.showShips}
+                      showAircraft={filters.showAircraft}
                       language={language}
                       spawnPlacementActive={Boolean(spawnMode)}
                       onSpawnPlace={handleSpawnPlace}

@@ -62,6 +62,7 @@ import { createDiscordNotifications } from './services/discordNotifications.js';
 import { createDiscordGateway } from './services/discordGateway.js';
 import { createDiscordLinkHelp } from './services/discordLinkHelp.js';
 import { proxyCartoBasemapTile } from './services/cartoBasemapProxy.js';
+import { createAircraftTracks } from './services/aircraftTracks.js';
 import {
   LIDC_EXPORT_FILES,
   exportPendingWarehouseOps,
@@ -184,6 +185,9 @@ const TANKER_ROUTES_FILE = resolveDbridgeExportFile('TANKER_ROUTES_FILE', 'Expor
 // SAM sites located by ELINT missions (DMAS_Module_Elint.lua).
 const ELINT_CONTACTS_FILE = resolveDbridgeExportFile('ELINT_CONTACTS_FILE', 'Export_Elint_Contacts.json');
 const SHIP_POSITIONS_FILE = resolveDbridgeExportFile('SHIP_POSITIONS_FILE', 'Export_Ship_Positions.json');
+// Real-time BLUE aircraft tracks (DBRIDGE_Tracks.lua), polled by services/aircraftTracks.js.
+const AIRCRAFT_TRACKS_FILE = resolveDbridgeExportFile('AIRCRAFT_TRACKS_FILE', 'Export_Aircraft_Tracks.json');
+const aircraftTracks = createAircraftTracks({ io, file: AIRCRAFT_TRACKS_FILE });
 // Important campaign events (DBRIDGE_Notify.lua) forwarded to the Discord channel DISCORD_NOTIFY_CHANNEL_ID.
 const DCORE_NOTIFICATIONS_FILE = resolveDbridgeExportFile('DCORE_NOTIFICATIONS_FILE', 'Export_Notifications.json');
 
@@ -3868,6 +3872,14 @@ app.get('/api/elint/contacts', (req, res) => {
 });
 
 /**
+ * GET /api/aircraft-tracks - Real-time BLUE aircraft positions exported by DBRIDGE_Tracks.
+ */
+app.get('/api/aircraft-tracks', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json(aircraftTracks.getState());
+});
+
+/**
  * GET /api/ship-positions - Civilian and BLUE ship positions exported by DNAVAL.
  */
 app.get('/api/ship-positions', (req, res) => {
@@ -6081,6 +6093,7 @@ io.on('connection', (socket) => {
     ships: shipPositions,
     updatedAt: shipPositionsUpdatedAt,
   });
+  aircraftTracks.sendTo(socket);
   socket.emit('dbuild-placements:updated', {
     placements: enrichDbuildPlacements(dbuildPlacementsService.getPlacements()),
     sites: dbuildSites,
@@ -6373,6 +6386,7 @@ syncTankerRoutesFromFile();
 syncElintContactsFromFile();
 syncDbuildSitesFromFile();
 syncShipPositionsFromFile();
+aircraftTracks.start();
 exportPendingWarehouseOps();
 hidcAirportLogistics.exportHidcLogisticsOrders();
 hidcAirportLogistics.syncDcoreRedeemedOrders();
