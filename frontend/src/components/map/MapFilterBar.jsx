@@ -15,9 +15,12 @@ export default function MapFilterBar({
   basemapModeSatellite,
   onToggleFilter,
   onToggleBasemap,
+  search = null,
 }) {
   return (
     <div className="map-filter-bar-wrap">
+      {/* Search bar above the filters (MapSearchBar), always visible. */}
+      {search}
       <nav className="map-filter-bar" aria-label="Map layer filters">
         {FILTER_ITEMS.map(({ key, icon: Icon, label, title }) => {
           const isActive = Boolean(filters?.[key]);

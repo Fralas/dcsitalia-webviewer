@@ -4,6 +4,9 @@
   left: 50%;
   z-index: 1000;
   transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   padding: 12px 80px 64px;
   pointer-events: auto;
 }

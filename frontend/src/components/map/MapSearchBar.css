@@ -1,0 +1,232 @@
+/* Search bar above the map layer filters: same look as .map-filter-bar (MapFilterBar.css). */
+
+.map-search {
+  --bar-bg: rgba(12, 12, 16, 0.72);
+  --bar-blur: blur(18px);
+  --bar-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
+}
+
+.map-search {
+  position: relative;
+  width: min(340px, calc(100vw - 32px));
+  margin: 0 auto 8px;
+  z-index: 2;
+}
+
+.map-search__field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 8px 0 14px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: var(--bar-bg);
+  backdrop-filter: var(--bar-blur);
+  -webkit-backdrop-filter: var(--bar-blur);
+  box-shadow: var(--bar-shadow);
+  cursor: text;
+  transition: border-color 0.22s ease;
+}
+
+.map-search__field:focus-within {
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+.map-search__icon {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  color: rgba(255, 255, 255, 0.42);
+  transition: color 0.22s ease;
+}
+
+.map-search__field:focus-within .map-search__icon {
+  color: #ffffff;
+}
+
+.map-search__input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: #ffffff;
+  font: inherit;
+  font-size: 13px;
+}
+
+.map-search__input::placeholder {
+  color: rgba(255, 255, 255, 0.42);
+}
+
+.map-search__input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.map-search__clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.78);
+  cursor: pointer;
+}
+
+.map-search__clear:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+.map-search__clear svg {
+  width: 14px;
+  height: 14px;
+}
+
+.map-search__results {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  max-height: min(60vh, 460px);
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: 18px;
+  border: 1px solid transparent;
+  background: var(--bar-bg);
+  backdrop-filter: var(--bar-blur);
+  -webkit-backdrop-filter: var(--bar-blur);
+  box-shadow: var(--bar-shadow);
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.3) transparent;
+}
+
+.map-search__empty {
+  margin: 0;
+  padding: 12px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.map-search__group + .map-search__group {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.map-search__group-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 6px 8px 4px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #facc15;
+}
+
+.map-search__group-title svg {
+  width: 12px;
+  height: 12px;
+}
+
+.map-search__row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #ffffff;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.map-search__row.is-active {
+  background: rgba(255, 255, 255, 0.09);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.map-search__row-label {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.map-search__row-meta {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.66);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.map-search__chevron {
+  flex: 0 0 auto;
+  align-self: center;
+  width: 14px;
+  height: 14px;
+  color: rgba(255, 255, 255, 0.7);
+  transition: transform 0.2s ease;
+}
+
+.map-search__chevron.is-open {
+  transform: rotate(180deg);
+}
+
+.map-search__stock {
+  margin: 2px 0 4px 12px;
+  padding-left: 8px;
+  border-left: 1px solid rgba(250, 204, 21, 0.35);
+}
+
+.map-search__stock-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.9);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.map-search__stock-row:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.map-search__stock-qty {
+  color: #facc15;
+  font-weight: 700;
+}
+
+.map-search__stock-more {
+  margin: 2px 0 0;
+  padding: 2px 8px;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.6);
+}
+

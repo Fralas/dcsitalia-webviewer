@@ -28,6 +28,7 @@ import { acceptDcsarTask, acceptMission, cancelDbuildPlacement, cancelMission, c
 import ZoneMissionCard from './map/ZoneMissionCard';
 import LiveFeedPanel from './map/LiveFeedPanel';
 import MapFilterBar from './map/MapFilterBar';
+import MapSearchBar from './map/MapSearchBar';
 import MapActionContextMenu from './map/MapActionContextMenu';
 import ProductionPointPanel from './map/ProductionPointPanel';
 import ProductionPointRetrieveBanner from './map/ProductionPointRetrieveBanner';
@@ -5438,7 +5439,7 @@ function MapLibreFlatMapView({
 // ELINT contacts belong to the Syria DCORE campaign only.
 const NO_ELINT_CONTACTS = [];
 
-export default function FrontlineMap({ language = 'en', tacticalMapId, airportsData, airportCatalog = [], airbaseStatus = {}, onMapReady }) {
+export default function FrontlineMap({ language = 'en', tacticalMapId, airportsData, airportCatalog = [], airbaseStatus = {}, onMapReady, onOpenWiki }) {
   const tacticalMap = getTacticalMapByCampaignId(tacticalMapId) || getDefaultTacticalMap();
   const startInTacticalMode = tacticalMap?.startInTacticalMode === true;
   // Region borders / active region vote exist only for the Syria DCORE campaign.
@@ -7815,6 +7816,23 @@ export default function FrontlineMap({ language = 'en', tacticalMapId, airportsD
                 onToggleBasemap={() => setBasemapMode((current) => (
                   current === BASEMAP_MODE_SATELLITE ? BASEMAP_MODE_DARK : BASEMAP_MODE_SATELLITE
                 ))}
+                search={(
+                  <MapSearchBar
+                    language={language}
+                    airports={validAirports}
+                    zones={validZones}
+                    productionPoints={productionPointsForMap}
+                    missions={isSyriaCampaign ? (hidcCampaign?.missions?.available || []) : []}
+                    onSelectAirport={handleAirportClick}
+                    onSelectZone={(zoneId) => {
+                      setSelectedAirportId(null);
+                      setSelectedZoneId(zoneId);
+                    }}
+                    onSelectProductionPoint={setSelectedProductionPointId}
+                    onFocusPoint={(point) => setOpsMapFocus(point ? { ...point, ts: Date.now() } : null)}
+                    onOpenWiki={onOpenWiki}
+                  />
+                )}
               />
 
               {isSyriaCampaign && (

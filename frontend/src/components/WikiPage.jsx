@@ -779,7 +779,11 @@ export default function WikiPage({ language = DEFAULT_LANGUAGE }) {
   const [wikiPagesById, setWikiPagesById] = useState({});
   const [wikiLoading, setWikiLoading] = useState(true);
   const [wikiError, setWikiError] = useState('');
-  const [selectedGameplayId, setSelectedGameplayId] = useState('');
+  // ?page=<id> (map search bar) opens that article.
+  const [selectedGameplayId, setSelectedGameplayId] = useState(() => (
+    typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('page') || ''
+  ));
+  const openArticleFromUrlRef = useRef(Boolean(selectedGameplayId));
   const [newTopicOpen, setNewTopicOpen] = useState(false);
   const [newTopicDraft, setNewTopicDraft] = useState(() => buildEmptyNewTopicDraft());
   const [newTopicStatus, setNewTopicStatus] = useState('');
@@ -1005,6 +1009,14 @@ export default function WikiPage({ language = DEFAULT_LANGUAGE }) {
     if (!gameplayItems.length) return;
     if (selectedGameplayId) return;
     setSelectedGameplayId(gameplayItems[0].id);
+  }, [gameplayItems, selectedGameplayId]);
+
+  // Opened from the map search bar (?page=<id>): open that article as if its topic had been clicked.
+  useEffect(() => {
+    if (!openArticleFromUrlRef.current || !gameplayItems.some((item) => item.id === selectedGameplayId)) return;
+    openArticleFromUrlRef.current = false;
+    openGameplayArticleFullscreen();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameplayItems, selectedGameplayId]);
 
   useEffect(() => {

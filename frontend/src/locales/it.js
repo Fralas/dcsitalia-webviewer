@@ -1161,6 +1161,23 @@ export default {
     }
   },
   map: {
+    search: {
+      placeholder: 'Cerca munizioni, guide, missioni, basi...',
+      clear: 'Cancella ricerca',
+      empty: 'Nessun risultato per "{{query}}"',
+      weaponBase: 'in 1 base',
+      weaponBases: 'in {{count}} basi',
+      moreBases: 'e altre {{count}} basi',
+      ppNotBuilt: 'da costruire',
+      groups: {
+        missions: 'Missioni',
+        weapons: 'Munizioni',
+        wiki: 'Guide',
+        airports: 'Basi',
+        zones: 'Zone',
+        pp: 'Production Point',
+      },
+    },
     missionStatus: {
       pending: 'In attesa',
       accepted: 'Accettata'

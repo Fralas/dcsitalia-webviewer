@@ -142,7 +142,7 @@ function isTypingTarget(target) {
   return tag === 'input' || tag === 'textarea' || tag === 'select' || Boolean(element.isContentEditable);
 }
 
-function syncUrlWithView(view, { replace = false, tacticalMapId = null } = {}) {
+function syncUrlWithView(view, { replace = false, tacticalMapId = null, wikiPage = null } = {}) {
   if (typeof window === 'undefined') {
     return;
   }
@@ -156,6 +156,9 @@ function syncUrlWithView(view, { replace = false, tacticalMapId = null } = {}) {
   const url = new URL(window.location.href);
   url.pathname = targetPath;
   url.searchParams.delete('view');
+  // Wiki article to open (map search bar): /wiki?page=<id>. Kept while on the wiki, dropped on any other view.
+  if (targetView !== 'wiki') url.searchParams.delete('page');
+  else if (wikiPage) url.searchParams.set('page', wikiPage);
 
   const nextUrl = `${url.pathname}${url.search}${url.hash}`;
   const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
@@ -674,6 +677,7 @@ function App() {
             airportCatalog={airportCatalog}
             airbaseStatus={airbaseStatus}
             onMapReady={() => setMapReady(true)}
+            onOpenWiki={(pageId) => goToView('wiki', { wikiPage: pageId })}
           />
         )}
         {currentView === 'profile' && (
