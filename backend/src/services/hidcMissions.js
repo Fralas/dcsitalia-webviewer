@@ -52,9 +52,12 @@ import crypto from 'crypto';
 import { DOC, loadJson, saveJson } from '../db/jsonStore.js';
 import { trimHistory } from './hidcMissionHistory.js';
 
-export const MISSION_TYPES = Object.freeze(['CAP', 'SEAD', 'DEAD', 'CAS', 'BAI', 'LOGISTICS', 'ADVBASE', 'HUB', 'PP', 'RIG', 'BOARD']);
+// Board order: priority missions first (CAP, BAI), then the zone tasks.
+export const MISSION_TYPES = Object.freeze(['CAP', 'BAI', 'SEAD', 'DEAD', 'CAS', 'LOGISTICS', 'ADVBASE', 'HUB', 'PP', 'RIG', 'BOARD']);
 
 const BUILD_TYPES = new Set(['ADVBASE', 'HUB']);
+// Priority missions: top of the list on the site and more XP (HIDC_MISSION_XP_CAP / _BAI).
+export const PRIORITY_TYPES = Object.freeze(['CAP', 'BAI']);
 const POINT_TYPES = new Set(['BOARD', 'RIG', 'PP', 'BAI']);
 const TYPE_LABELS = {
   ADVBASE: 'Advanced Base', HUB: 'Logi HUB', BOARD: 'Abbordaggio', RIG: 'Conquista', PP: 'Costruzione',
@@ -124,11 +127,11 @@ export const MISSION_RULES = Object.freeze({
     staleMs: envInt('HIDC_BAI_STALE_MIN', 25) * 60 * 1000,
   }),
   xp: Object.freeze({
-    CAP: envIntOrZero('HIDC_MISSION_XP_CAP', 50),
+    CAP: envIntOrZero('HIDC_MISSION_XP_CAP', 90),
     SEAD: envIntOrZero('HIDC_MISSION_XP_SEAD', 60),
     DEAD: envIntOrZero('HIDC_MISSION_XP_DEAD', 50),
     CAS: envIntOrZero('HIDC_MISSION_XP_CAS', 40),
-    BAI: envIntOrZero('HIDC_MISSION_XP_BAI', 60),
+    BAI: envIntOrZero('HIDC_MISSION_XP_BAI', 90),
     LOGISTICS: LOGISTICS_XP,
     ADVBASE: envIntOrZero('HIDC_MISSION_XP_ADVBASE', BUILD_XP),
     HUB: envIntOrZero('HIDC_MISSION_XP_HUB', BUILD_XP),
@@ -168,6 +171,11 @@ function freshCapStatus(raw, now) {
   const updatedMs = (Number(raw.updated_at) || 0) * 1000;
   if (!updatedMs || now - updatedMs > MISSION_RULES.cap.staleMs) return null;
   return raw;
+}
+
+/** DCORE CAP tick (tick_sec in Export_CAP_Status.json, default 15 s) in ms. */
+function capTickMs(status) {
+  return Math.max(1, Number(status?.tick_sec) || 15) * 1000;
 }
 
 /** CAP area { target, from, regions } when at least one RED airplane/helicopter is airborne in it, else null. */
@@ -459,8 +467,13 @@ export function createHidcMissions(deps) {
       else if (value !== last) {
         assignment.capSec = (Number(assignment.capSec) || 0) + (value > last ? value - last : value);
         assignment.capLast = value;
+        // The counter grew: the pilot is in the area now (the site keeps the clock running between exports).
+        assignment.capGrowAt = now;
       }
     }
+    // No growth for 2 DCORE ticks: out of the area (or landed).
+    const growMaxMs = 2 * capTickMs(capStatus);
+    if (assignment.capGrowAt && now - assignment.capGrowAt > growMaxMs) assignment.capGrowAt = null;
     if (now < assignment.expiresAt) return null;
     const capSec = Number(assignment.capSec) || 0;
     if (capSec * 1000 >= MISSION_RULES.cap.minAreaMs) {
@@ -748,6 +761,10 @@ export function createHidcMissions(deps) {
         ? {
           regions: entry.regions || [entry.zoneId],
           capMinutes: Math.floor((Number(entry.capSec) || 0) / 60),
+          capSec: Math.floor(Number(entry.capSec) || 0),
+          // Set while the pilot is counted in the area: the site adds the seconds since then, up to capTickSec.
+          capInAreaAt: entry.status ? null : (entry.capGrowAt || null),
+          capTickSec: 15,
           capRequiredMin: Math.round(MISSION_RULES.cap.minAreaMs / 60000),
         }
         : {}),
@@ -797,6 +814,7 @@ export function createHidcMissions(deps) {
           ...(POINT_TYPES.has(mission.type) ? { lat: mission.lat ?? null, lon: mission.lon ?? null } : {}),
           durationMin: Math.round(durationMsFor(mission.type) / 60000),
           xp: MISSION_RULES.xp[mission.type] || 0,
+          priority: PRIORITY_TYPES.includes(mission.type),
           createdAt: mission.createdAt,
           pilots: pilotsByMission.get(mission.id) || [],
           mine: mine.some((entry) => entry.missionId === mission.id),
@@ -818,4 +836,4 @@ export function createHidcMissions(deps) {
   return { tick, accept, abandon, xpFor, allXp, historyFor, getPublicState, _internals: { readState, syncBoard, evaluate } };
 }
 
-export default { createHidcMissions, missionTypeForZone, MISSION_RULES, MISSION_TYPES };
+export default { createHidcMissions, missionTypeForZone, MISSION_RULES, MISSION_TYPES, PRIORITY_TYPES };

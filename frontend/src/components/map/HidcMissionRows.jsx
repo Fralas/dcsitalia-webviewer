@@ -7,8 +7,24 @@ import { t } from '../../utils/locale';
  * the pilot's mission in progress with its 2 h countdown, and the missions they can accept.
  */
 
-export const HIDC_MISSION_FILTERS = ['CAP', 'SEAD', 'DEAD', 'CAS', 'BAI', 'LOGISTICS', 'ADVBASE', 'HUB', 'PP', 'RIG', 'BOARD'];
+export const HIDC_MISSION_FILTERS = ['CAP', 'BAI', 'SEAD', 'DEAD', 'CAS', 'LOGI', 'RIG', 'BOARD'];
+/** Filter pills that cover more than one mission type: LOGI = zone logistics + every construction. */
+const HIDC_FILTER_GROUPS = { LOGI: ['LOGISTICS', 'ADVBASE', 'HUB', 'PP'] };
 const RESULT_VISIBLE_MS = 15 * 60 * 1000;
+
+export function missionMatchesFilter(type, filter) {
+  if (filter === 'all') return true;
+  return (HIDC_FILTER_GROUPS[filter] || [filter]).includes(type);
+}
+
+/** Short pill labels where the row label is too wide for the filter column (CONQUISTA, ABBORDAGGIO). */
+const FILTER_SHORT_KEYS = new Set(['RIG', 'BOARD']);
+
+export function missionFilterLabel(filter) {
+  if (HIDC_FILTER_GROUPS[filter]) return filter;
+  if (FILTER_SHORT_KEYS.has(filter)) return t(`map.rightPanel.ops.missions.filterShort.${filter}`);
+  return missionTypeLabel(filter);
+}
 
 /** Construction: Advanced Base / LOGI HUB (zoneId = airbase name) and Production Point (zoneId = PP_XXX). */
 export function isBuildMission(type) {
@@ -101,6 +117,22 @@ export function missionTitle(entry) {
   return `${missionTypeLabel(entry?.type)} - ${placeLabel(entry)}`;
 }
 
+/**
+ * CAP seconds in the area right now: the last count from DCORE plus, while the pilot is in the area,
+ * the seconds since that count (at most one DCORE tick, the next export brings the real value).
+ */
+function liveCapSec(assignment, now) {
+  const base = Number(assignment.capSec ?? (Number(assignment.capMinutes) || 0) * 60) || 0;
+  if (!assignment.capInAreaAt) return base;
+  const tickSec = Number(assignment.capTickSec) || 15;
+  return base + Math.max(0, Math.min(tickSec, Math.floor((now - assignment.capInAreaAt) / 1000)));
+}
+
+function formatMinSec(sec) {
+  const total = Math.max(0, Math.floor(sec));
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+}
+
 /** Mission in progress (pinned at the top of the list). */
 export function HidcActiveMission({ assignment, busy, onAbandon, onSelectZone }) {
   const now = useNow(true);
@@ -123,8 +155,10 @@ export function HidcActiveMission({ assignment, busy, onAbandon, onSelectZone })
       </div>
       <p className="hidc-mission__desc">
         {assignment.type === 'CAP'
-          ? t('map.rightPanel.ops.missions.capProgress', {
-            done: Math.min(assignment.capMinutes ?? 0, assignment.capRequiredMin ?? 30),
+          ? t(assignment.capInAreaAt
+            ? 'map.rightPanel.ops.missions.capProgressInArea'
+            : 'map.rightPanel.ops.missions.capProgress', {
+            done: formatMinSec(Math.min(liveCapSec(assignment, now), (assignment.capRequiredMin ?? 30) * 60)),
             required: assignment.capRequiredMin ?? 30,
           })
           : isBuildMission(assignment.type) && remaining <= 0 && !assignment.awaitingFlight

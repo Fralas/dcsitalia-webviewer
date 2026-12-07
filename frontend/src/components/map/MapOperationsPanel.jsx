@@ -15,7 +15,8 @@ import {
   HidcMissionRow,
   isBuildMission,
   isPointMission,
-  missionTypeLabel,
+  missionFilterLabel,
+  missionMatchesFilter,
 } from './HidcMissionRows';
 import HidcAirliftPanel from './HidcAirliftPanel';
 import HidcCargoPanel from './HidcCargoPanel';
@@ -542,7 +543,7 @@ export default function MapOperationsPanel({
     const hidcRows = hidcMissions && includeZoneRows
       ? (hidcMissions.available || [])
         .filter((mission) => !mission.mine)
-        .filter((mission) => taskFilter === 'all' || mission.type === taskFilter)
+        .filter((mission) => missionMatchesFilter(mission.type, taskFilter))
         .map((mission) => {
           const distanceNm = distanceTo(isPointMission(mission.type)
             ? (mission.lat != null && mission.lon != null ? { lat: mission.lat, lon: mission.lon } : null)
@@ -603,10 +604,14 @@ export default function MapOperationsPanel({
       : [];
 
     return [...hidcRows, ...zoneRows, ...csarRows].sort((a, b) => {
+      // Priority missions (CAP, BAI) always on top, before the distance order.
+      const priorityA = a.kind === 'hidc' && a.mission.priority ? 1 : 0;
+      const priorityB = b.kind === 'hidc' && b.mission.priority ? 1 : 0;
+      if (priorityA !== priorityB) return priorityB - priorityA;
       if (a.distanceNm != null && b.distanceNm != null) return a.distanceNm - b.distanceNm;
       if (a.distanceNm != null) return -1;
       if (b.distanceNm != null) return 1;
-      if (a.kind === 'hidc' && b.kind === 'hidc') return 0; // backend order: SEAD, DEAD, CAS, LOGISTICS
+      if (a.kind === 'hidc' && b.kind === 'hidc') return 0; // backend order: CAP, BAI, SEAD, DEAD, CAS, ...
       if (a.kind === 'hidc' || b.kind === 'hidc') return a.kind === 'hidc' ? -1 : 1;
       if (a.kind === 'zone' && b.kind === 'zone') {
         return getZoneNumber(a.zone).localeCompare(getZoneNumber(b.zone), undefined, { numeric: true });
@@ -1156,7 +1161,7 @@ export default function MapOperationsPanel({
                 className={`map-ops-section__pill${taskFilter === task ? ' is-active' : ''}`}
                 onClick={() => toggleTaskFilter(task)}
               >
-                {hidcMissions ? missionTypeLabel(task) : task}
+                {hidcMissions ? missionFilterLabel(task) : task}
               </button>
             ))}
             </div>
