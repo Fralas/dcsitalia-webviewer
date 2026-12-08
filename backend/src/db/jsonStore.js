@@ -20,6 +20,7 @@ export const DOC = Object.freeze({
   HIDC_BASE_LOGISTICS: 'hidc.base-logistics',
   HIDC_PILOT_LINKS: 'hidc.pilot-links',
   HIDC_PILOT_LINK_CODES: 'hidc.pilot-link-codes',
+  HIDC_PILOT_IP_SEEN: 'hidc.pilot-ip-seen',
   HIDC_REGION_VOTES: 'hidc.region-votes',
   HIDC_MISSIONS: 'hidc.missions',
   HIDC_CARGO_MISSIONS: 'hidc.cargo-missions',

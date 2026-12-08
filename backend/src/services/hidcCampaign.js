@@ -3,6 +3,8 @@
  *
  * DCORE files (same machine, see DCORE src/DBRIDGE and src/DMAP):
  *   - Export_Pilot_LinkRequests.json  hook DPILOT_LinkHook.lua appends "code|ucid|name|ts" lines (we truncate after use)
+ *   - Export_Pilot_Connections.json   same hook, "ucid|name|ip|ts" per DCS connection: automatic link when the
+ *                                     site user had the same IP (stored only as HMAC, never shown; we truncate)
  *   - Export_Pilot_Stats.json         DBRIDGE_Pilots.lua: flight time / sorties / XP / level per UCID (read-only)
  *   - Export_Pilot_Cargo.json         DBRIDGE_Cargo.lua: sling-load deliveries / kg / km per UCID (read-only)
  *   - Export_DCampaign_Focus.json     DMAP_Focus.lua: active region, BLUE attack region, candidates (read-only)
@@ -35,6 +37,15 @@ import { createHidcSantaSleigh } from './hidcSantaSleigh.js';
 
 const LINK_CODE_PATTERN = /^HIDC-[A-Z0-9]{6}$/;
 const LINK_CODE_TTL_MS = 15 * 60 * 1000;
+
+// Link automatico via IP: stesso IP pubblico sul sito e in DCS entro la finestra -> link permanente.
+// Gli IP non vengono mai salvati in chiaro (HMAC con sale persistente) ne' mostrati a nessuno.
+const IP_LINK = Object.freeze({
+  enabled: String(process.env.HIDC_IP_LINK || '').trim().toLowerCase() !== 'false',
+  windowMs: envInt('HIDC_IP_LINK_WINDOW_H', 12) * 60 * 60 * 1000,
+  webTouchMs: 5 * 60 * 1000,      // rinnovo del "visto sul sito" al massimo ogni 5 min per utente
+  maxIpsPerEntry: 5,
+});
 const REGION_PATTERN = /^REGION_\d{2}$/;
 
 function envInt(name, fallback) {
@@ -116,6 +127,9 @@ export function createHidcCampaign(deps) {
   const files = {
     linkRequests: optionalPath('HIDC_PILOT_LINK_REQUESTS_FILE')
       || (dbridgeDir ? path.join(dbridgeDir, 'Export_Pilot_LinkRequests.json') : null),
+    // Hook DPILOT_LinkHook.lua: "ucid|name|ip|ts" per connessione (link automatico via IP, svuotato dopo l'uso).
+    connections: optionalPath('HIDC_PILOT_CONNECTIONS_FILE')
+      || (dbridgeDir ? path.join(dbridgeDir, 'Export_Pilot_Connections.json') : null),
     stats: optionalPath('HIDC_PILOT_STATS_FILE')
       || (dbridgeDir ? path.join(dbridgeDir, 'Export_Pilot_Stats.json') : null),
     cargo: optionalPath('HIDC_PILOT_CARGO_FILE')
@@ -599,6 +613,11 @@ export function createHidcCampaign(deps) {
     if (!links[discordId]) return false;
     delete links[discordId];
     saveJson(DOC.HIDC_PILOT_LINKS, links);
+    // Scollegato a mano: niente piu' link automatico via IP per questo account (resta il codice).
+    const ipState = readIpSeen();
+    delete ipState.web[discordId];
+    ipState.optOut = { ...(ipState.optOut || {}), [discordId]: Date.now() };
+    saveJson(DOC.HIDC_PILOT_IP_SEEN, ipState);
     return true;
   }
 
@@ -652,6 +671,179 @@ export function createHidcCampaign(deps) {
     } catch (error) {
       console.error('HIDC link requests sync failed:', error.message);
     }
+  }
+
+  // ---------------------------------------------------------------- link via IP
+  //
+  // Store (DOC.HIDC_PILOT_IP_SEEN), solo hash:
+  //   { salt, web: { discordId: [{ h, first, last }] }, game: { ucid: { name, ips: [{ h, first, last }] } } }
+  // Un UCID e un account Discord si collegano quando condividono un hash IP visto entro IP_LINK.windowMs
+  // e, su quell'IP, sono l'unico account Discord e l'unico UCID non ancora collegati (LAN / CGNAT
+  // condivisi -> nessun link automatico, resta il codice manuale). Un link esistente non viene mai toccato.
+
+  const webIpTouched = new Map(); // discordId -> { h, at } (throttle in memoria)
+
+  function readIpSeen() {
+    const raw = loadJson(DOC.HIDC_PILOT_IP_SEEN, {});
+    const state = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+    if (typeof state.salt !== 'string' || state.salt.length < 32) state.salt = crypto.randomBytes(32).toString('hex');
+    if (!state.web || typeof state.web !== 'object') state.web = {};
+    if (!state.game || typeof state.game !== 'object') state.game = {};
+    return state;
+  }
+
+  function normalizeIp(value) {
+    let ip = String(value || '').trim();
+    if (ip.startsWith('::ffff:')) ip = ip.slice(7);
+    const v4 = ip.match(/^(\d{1,3}(?:\.\d{1,3}){3})(?::\d+)?$/);
+    if (v4) ip = v4[1];
+    const v6 = ip.match(/^\[([^\]]+)\](?::\d+)?$/);
+    if (v6) ip = v6[1];
+    if (!ip || ip.length > 64) return null;
+    // Loopback / non specificato: reverse proxy senza trust proxy o host locale, mai affidabili.
+    if (ip === '::1' || ip === '::' || ip.startsWith('127.') || ip === '0.0.0.0') return null;
+    return ip.toLowerCase();
+  }
+
+  function hashIp(state, ip) {
+    return crypto.createHmac('sha256', state.salt).update(ip).digest('hex').slice(0, 32);
+  }
+
+  function touchIp(list, h, at) {
+    const entries = Array.isArray(list) ? list : [];
+    const existing = entries.find((entry) => entry?.h === h);
+    if (existing) {
+      existing.last = Math.max(Number(existing.last) || 0, at);
+      existing.first = Math.min(Number(existing.first) || at, at);
+    } else {
+      entries.push({ h, first: at, last: at });
+    }
+    entries.sort((a, b) => (Number(b.last) || 0) - (Number(a.last) || 0));
+    return entries.slice(0, IP_LINK.maxIpsPerEntry);
+  }
+
+  function pruneIpSeen(state, now) {
+    const cutoff = now - IP_LINK.windowMs;
+    Object.keys(state.web).forEach((id) => {
+      const ips = (state.web[id] || []).filter((entry) => (Number(entry?.last) || 0) >= cutoff);
+      if (ips.length > 0) state.web[id] = ips;
+      else delete state.web[id];
+    });
+    Object.keys(state.game).forEach((ucid) => {
+      const ips = (state.game[ucid]?.ips || []).filter((entry) => (Number(entry?.last) || 0) >= cutoff);
+      if (ips.length > 0) state.game[ucid].ips = ips;
+      else delete state.game[ucid];
+    });
+  }
+
+  /** Richiesta autenticata sul sito: annota l'IP (hash) dell'utente. */
+  function noteWebIp(discordId, rawIp) {
+    if (!IP_LINK.enabled || serverBot || !discordId) return;
+    const ip = normalizeIp(rawIp);
+    if (!ip) return;
+    const now = Date.now();
+    const state = readIpSeen();
+    const h = hashIp(state, ip);
+    const touched = webIpTouched.get(discordId);
+    if (touched && touched.h === h && now - touched.at < IP_LINK.webTouchMs) return;
+    webIpTouched.set(discordId, { h, at: now });
+    if (readLinks()[discordId]?.ucid) return; // gia' collegato: nulla da salvare
+    if (state.optOut?.[discordId]) return;     // ha scollegato a mano: solo link manuale
+    state.web[discordId] = touchIp(state.web[discordId], h, now);
+    pruneIpSeen(state, now);
+    saveJson(DOC.HIDC_PILOT_IP_SEEN, state);
+    matchIpLinks(state);
+  }
+
+  /** Connessioni DCS dall'hook: hash degli IP nello store, file svuotato. */
+  function syncConnections() {
+    if (!files.connections || !fs.existsSync(files.connections)) return;
+    try {
+      const raw = fs.readFileSync(files.connections, 'utf8');
+      if (!raw || raw.trim() === '') return;
+      // Svuotato sempre (anche a link IP spento / DCSServerBot) per non far crescere il file.
+      fs.writeFileSync(files.connections, '', 'utf8');
+      if (!IP_LINK.enabled || serverBot) return;
+      const state = readIpSeen();
+      const now = Date.now();
+      raw.trim().split(/\r?\n/).forEach((line) => {
+        const [ucidRaw, nameRaw, ipRaw, tsRaw] = line.split('|');
+        const ucid = sanitizeText(ucidRaw, 120);
+        const ip = normalizeIp(ipRaw);
+        if (!ucid || !ip) return;
+        const tsSec = Number.parseInt(tsRaw, 10);
+        const at = Number.isFinite(tsSec) && tsSec > 0 ? Math.min(tsSec * 1000, now) : now;
+        if (at < now - IP_LINK.windowMs) return;
+        const entry = state.game[ucid] || { name: null, ips: [] };
+        entry.name = sanitizeText(nameRaw, 120) || entry.name || null;
+        entry.ips = touchIp(entry.ips, hashIp(state, ip), at);
+        state.game[ucid] = entry;
+      });
+      pruneIpSeen(state, now);
+      saveJson(DOC.HIDC_PILOT_IP_SEEN, state);
+      matchIpLinks(state);
+    } catch (error) {
+      console.error('HIDC connections sync failed:', error.message);
+    }
+  }
+
+  function matchIpLinks(state) {
+    const links = readLinks();
+    const linkedDiscord = new Set(Object.keys(links).filter((id) => links[id]?.ucid));
+    const linkedUcids = new Set(Object.values(links).map((link) => link?.ucid).filter(Boolean));
+
+    // hash -> account Discord / UCID non collegati che lo hanno usato.
+    const webByHash = new Map();
+    Object.entries(state.web).forEach(([discordId, ips]) => {
+      if (linkedDiscord.has(discordId)) return;
+      (ips || []).forEach((entry) => {
+        if (!webByHash.has(entry.h)) webByHash.set(entry.h, []);
+        webByHash.get(entry.h).push({ discordId, first: Number(entry.first) || 0, last: Number(entry.last) || 0 });
+      });
+    });
+    const gameByHash = new Map();
+    Object.entries(state.game).forEach(([ucid, entry]) => {
+      if (linkedUcids.has(ucid)) return;
+      (entry?.ips || []).forEach((ipEntry) => {
+        if (!gameByHash.has(ipEntry.h)) gameByHash.set(ipEntry.h, []);
+        gameByHash.get(ipEntry.h).push({ ucid, name: entry.name || null, first: Number(ipEntry.first) || 0, last: Number(ipEntry.last) || 0 });
+      });
+    });
+
+    const linked = [];
+    gameByHash.forEach((games, h) => {
+      const webs = webByHash.get(h);
+      if (!webs || webs.length !== 1 || games.length !== 1) return;
+      const web = webs[0];
+      const game = games[0];
+      if (linkedDiscord.has(web.discordId) || linkedUcids.has(game.ucid)) return;
+      // Le due sessioni devono essere vicine nel tempo (IP dinamici riassegnati).
+      const close = web.first <= game.last + IP_LINK.windowMs && game.first <= web.last + IP_LINK.windowMs;
+      if (!close) return;
+      links[web.discordId] = { ucid: game.ucid, name: game.name, linkedAt: Date.now(), method: 'ip' };
+      linkedDiscord.add(web.discordId);
+      linkedUcids.add(game.ucid);
+      linked.push({ discordId: web.discordId, name: game.name });
+    });
+
+    if (linked.length === 0) return;
+    saveJson(DOC.HIDC_PILOT_LINKS, links);
+    // Collegati: i loro hash non servono piu'.
+    linked.forEach((entry) => {
+      delete state.web[entry.discordId];
+      const ucid = links[entry.discordId].ucid;
+      delete state.game[ucid];
+      // Un eventuale codice manuale in attesa non serve piu'.
+      const codes = readCodes();
+      let codesChanged = false;
+      Object.keys(codes).forEach((code) => {
+        if (codes[code]?.discordId === entry.discordId) { delete codes[code]; codesChanged = true; }
+      });
+      if (codesChanged) saveJson(DOC.HIDC_PILOT_LINK_CODES, codes);
+      deps.emit('hidc:pilot-linked', { discordId: entry.discordId });
+      sendDirectMessage(entry.discordId, `Account DCS **${entry.name || 'pilota'}** collegato automaticamente al tuo profilo DCS Italia.`).catch(() => {});
+    });
+    saveJson(DOC.HIDC_PILOT_IP_SEEN, state);
   }
 
   // ---------------------------------------------------------------- votes
@@ -1331,6 +1523,19 @@ export function createHidcCampaign(deps) {
   }
 
   function registerRoutes(app) {
+    // Link automatico via IP: annota (hash) l'IP degli utenti loggati. Mai esposto nelle risposte.
+    app.use('/api', (req, res, next) => {
+      const userId = req.session?.user?.id;
+      if (userId) {
+        try {
+          noteWebIp(String(userId), req.ip || req.socket?.remoteAddress);
+        } catch (error) {
+          console.error('HIDC ip note failed:', error.message);
+        }
+      }
+      next();
+    });
+
     // Easter egg status is public (guests see the sleigh too); claiming needs a Discord login.
     app.get('/api/hidc/easter/santa', (req, res) => {
       res.set('Cache-Control', 'no-store');
@@ -1500,6 +1705,7 @@ export function createHidcCampaign(deps) {
   function tick() {
     if (serverBot) serverBot.tick();
     else syncLinkRequests();
+    syncConnections();
     tickVotes();
     missions.tick();
     try {
