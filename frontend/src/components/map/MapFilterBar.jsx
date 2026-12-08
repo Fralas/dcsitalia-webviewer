@@ -1,4 +1,4 @@
-import { Blend, Forklift, Plane, Satellite, Ship } from 'lucide-react';
+import { Blend, Forklift, Plane, Radar, Satellite, Ship } from 'lucide-react';
 import './MapFilterBar.css';
 
 const FILTER_ITEMS = [
@@ -7,6 +7,8 @@ const FILTER_ITEMS = [
   { key: 'showLogistics', icon: Forklift, label: 'Logistics, CSAR and Production Points', title: 'Logistics · CSAR · Production Points' },
   { key: 'showShips', icon: Ship, label: 'Ships', title: 'Ships' },
   { key: 'showAircraft', icon: Plane, label: 'Aircraft', title: 'Aircraft' },
+  // SAM sites located by ELINT: ground tracks and MEZ rings (HidcMapElintLabels).
+  { key: 'showSams', icon: Radar, label: 'SAM', title: 'SAM (ELINT)' },
 ];
 
 export default function MapFilterBar({

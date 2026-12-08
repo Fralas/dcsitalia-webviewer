@@ -1,7 +1,143 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, X } from 'lucide-react';
 import * as mgrs from 'mgrs';
+import { circle as leafletCircle, layerGroup as leafletLayerGroup } from 'leaflet';
+import { mezRadiusNm, mezRing } from './elintMez';
+import './GciTracks.css';
 import './HidcMapElintLabels.css';
+
+const MEZ_SRC = 'hidc-elint-mez-src';
+const MEZ_FILL_LAYER = 'hidc-elint-mez-fill';
+const MEZ_LINE_LAYER = 'hidc-elint-mez-line';
+const MEZ_COLOR = '#f87171';
+
+// Hostile ground air-defence track (MIL-STD-2525 style): red diamond frame with the air-defence dome inside.
+const SAM_SYMBOL = (
+  <svg className="hidc-elint-track__symbol" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M12 2 L22 12 L12 22 L2 12 Z" fill="rgba(248,113,113,0.18)" stroke="#0b1220" strokeWidth="4" strokeLinejoin="round" />
+    <path d="M12 2 L22 12 L12 22 L2 12 Z" fill="none" stroke={MEZ_COLOR} strokeWidth="2" strokeLinejoin="round" />
+    <path d="M7.5 15 A4.5 4.5 0 0 1 16.5 15 Z" fill={MEZ_COLOR} />
+  </svg>
+);
+
+function mezFeatures(contacts) {
+  return {
+    type: 'FeatureCollection',
+    features: (contacts || []).flatMap((contact) => {
+      const nm = mezRadiusNm(contact.label);
+      if (!nm) return [];
+      return [{
+        type: 'Feature',
+        geometry: { type: 'Polygon', coordinates: [mezRing(contact.lon, contact.lat, nm)] },
+        properties: { id: contact.id },
+      }];
+    }),
+  };
+}
+
+/**
+ * MEZ rings on the map itself (on the ground, under the aircraft tracks): MapLibre fill + dashed line layers,
+ * Leaflet dashed circles. Added after the map `load` (touching sources earlier delays FrontlineMap's own setup).
+ */
+function useMezRings(map, engine, contacts) {
+  useEffect(() => {
+    if (!map) return undefined;
+
+    if (engine === 'leaflet') {
+      const group = leafletLayerGroup();
+      (contacts || []).forEach((contact) => {
+        const nm = mezRadiusNm(contact.label);
+        if (!nm) return;
+        leafletCircle([contact.lat, contact.lon], {
+          radius: nm * 1852,
+          color: MEZ_COLOR,
+          weight: 1.5,
+          opacity: 0.9,
+          dashArray: '6 4',
+          fillColor: MEZ_COLOR,
+          fillOpacity: 0.07,
+          interactive: false,
+        }).addTo(group);
+      });
+      group.addTo(map);
+      return () => group.remove();
+    }
+
+    let disposed = false;
+    const apply = () => {
+      if (disposed) return;
+      const data = mezFeatures(contacts);
+      const source = map.getSource(MEZ_SRC);
+      if (source) {
+        source.setData(data);
+        return;
+      }
+      if (!data.features.length) return;
+      map.addSource(MEZ_SRC, { type: 'geojson', data });
+      map.addLayer({
+        id: MEZ_FILL_LAYER,
+        type: 'fill',
+        source: MEZ_SRC,
+        paint: { 'fill-color': MEZ_COLOR, 'fill-opacity': 0.07 },
+      });
+      map.addLayer({
+        id: MEZ_LINE_LAYER,
+        type: 'line',
+        source: MEZ_SRC,
+        paint: {
+          'line-color': MEZ_COLOR,
+          'line-width': 1.5,
+          'line-opacity': 0.9,
+          'line-dasharray': [4, 3],
+        },
+      });
+    };
+    // FrontlineMap keeps adding layers (zone fills...) after `load`: keep the rings above them, like the GCI layers.
+    // The aircraft tracks are on their own overlay canvas, so they stay above the rings. The order check stops the
+    // styledata -> moveLayer loop.
+    const MEZ_LAYERS = [MEZ_FILL_LAYER, MEZ_LINE_LAYER];
+    // Only the spawn / retrieve radius (FrontlineMap, "above all other map layers") stays above the rings.
+    const TOP_LAYER = 'spawn-radius-fill-layer';
+    const bringToTop = () => {
+      if (disposed || MEZ_LAYERS.some((id) => !map.getLayer(id))) return;
+      const before = map.getLayer(TOP_LAYER) ? TOP_LAYER : undefined;
+      const order = map.style?._order;
+      if (Array.isArray(order)) {
+        const end = before ? order.indexOf(before) : order.length;
+        if (MEZ_LAYERS.every((id, i) => order[end - MEZ_LAYERS.length + i] === id)) return;
+      }
+      MEZ_LAYERS.forEach((id) => map.moveLayer(id, before));
+    };
+    // `load` may already be over when this mounts: also try on every style change until FrontlineMap's own
+    // layers exist (zones-hit-layer), then keep the rings in place.
+    const onStyle = () => {
+      if (disposed) return;
+      if (!map.getSource(MEZ_SRC) && (map.loaded() || map.getLayer('zones-hit-layer'))) apply();
+      bringToTop();
+    };
+    // New contacts (or the SAM filter off -> none): update the rings that already exist, MEZ included.
+    if (map.getSource(MEZ_SRC)) apply();
+    onStyle();
+    map.on('load', onStyle);
+    map.on('styledata', onStyle);
+    return () => {
+      disposed = true;
+      map.off('load', onStyle);
+      map.off('styledata', onStyle);
+    };
+  }, [map, engine, contacts]);
+
+  // Layers go away with the map instance only (contacts change -> setData).
+  useEffect(() => () => {
+    if (!map || engine === 'leaflet') return;
+    try {
+      [MEZ_LINE_LAYER, MEZ_FILL_LAYER].forEach((id) => { if (map.getLayer(id)) map.removeLayer(id); });
+      if (map.getSource(MEZ_SRC)) map.removeSource(MEZ_SRC);
+    } catch {
+      // map already removed
+    }
+  }, [map, engine]);
+}
 
 const MARGIN_PX = 40;
 const COPIED_MS = 1500;
@@ -125,11 +261,15 @@ function ElintPopup({ frame, language, onClose }) {
   );
 }
 
-/** Small red labels of the SAM sites located by ELINT (both map engines). Click: coordinates to copy. */
+/**
+ * SAM sites located by ELINT as a GCI would see them (both map engines): hostile ground air-defence track,
+ * data block with the system, MEZ ring on the map. Click on the track: coordinates to copy.
+ */
 export default function HidcMapElintLabels({ map, contacts, engine = 'maplibre', language = 'it' }) {
   const [frames, setFrames] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
   const rootRef = useRef(null);
+  useMezRings(map, engine, contacts);
 
   useEffect(() => {
     if (!map || !contacts?.length) {
@@ -169,11 +309,13 @@ export default function HidcMapElintLabels({ map, contacts, engine = 'maplibre',
         <button
           key={frame.id}
           type="button"
-          className={`hidc-elint-labels__item${frame.id === selectedId ? ' hidc-elint-labels__item--selected' : ''}`}
+          className={`hidc-elint-track${frame.id === selectedId ? ' hidc-elint-track--selected' : ''}`}
           style={{ left: `${frame.x}px`, top: `${frame.y}px` }}
           onClick={() => setSelectedId((current) => (current === frame.id ? null : frame.id))}
+          aria-label={frame.label}
         >
-          {frame.label}
+          {SAM_SYMBOL}
+          <span className="gci-label is-red hidc-elint-track__data">{frame.label}</span>
         </button>
       ))}
       {selected && (

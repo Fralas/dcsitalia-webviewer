@@ -144,6 +144,7 @@ const DEFAULT_MAP_FILTERS = {
   showProductionPoints: true,
   showShips: true,
   showAircraft: true,
+  showSams: true,
 };
 
 function readStoredMapViewPrefs() {
@@ -7754,7 +7755,7 @@ export default function FrontlineMap({ language = 'en', tacticalMapId, airportsD
                       onTankerPlace={handleTankerPlace}
                       tankerWp1={tankerWp1}
                       tankerRoutes={mapTankerRoutesWithDebug}
-                      elintContacts={isSyriaCampaign ? elintContacts : NO_ELINT_CONTACTS}
+                      elintContacts={isSyriaCampaign && filters.showSams ? elintContacts : NO_ELINT_CONTACTS}
                       orderAlerts={airportOrderAlerts}
                       onMapReady={notifyMapReady}
                       hidcCampaign={hidcMapCampaign}
@@ -7818,7 +7819,7 @@ export default function FrontlineMap({ language = 'en', tacticalMapId, airportsD
                       onTankerPlace={handleTankerPlace}
                       tankerWp1={tankerWp1}
                       tankerRoutes={mapTankerRoutesWithDebug}
-                      elintContacts={isSyriaCampaign ? elintContacts : NO_ELINT_CONTACTS}
+                      elintContacts={isSyriaCampaign && filters.showSams ? elintContacts : NO_ELINT_CONTACTS}
                       orderAlerts={airportOrderAlerts}
                       onMapReady={notifyMapReady}
                     />

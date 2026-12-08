@@ -6,32 +6,48 @@
   pointer-events: none !important;
 }
 
-.hidc-elint-labels__item {
+/* Hostile ground air-defence track: symbol centred on the site, data block like the aircraft tracks (11 px right, 8 px up). */
+.hidc-elint-track {
   position: absolute;
-  transform: translate(-50%, -50%);
-  padding: 2px 4px;
-  border: 1px solid rgba(239, 68, 68, 0.6);
-  border-radius: 2px;
-  background: rgba(220, 38, 38, 0.35);
-  color: rgba(255, 255, 255, 0.8);
-  font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
-  font-size: 9px;
-  font-weight: 700;
-  line-height: 1;
-  white-space: nowrap;
-}
-
-button.hidc-elint-labels__item {
+  width: 20px;
+  height: 20px;
   margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  transform: translate(-50%, -50%);
   cursor: pointer;
   pointer-events: auto;
 }
 
-button.hidc-elint-labels__item:hover,
-button.hidc-elint-labels__item--selected {
+.hidc-elint-track__symbol {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: block;
+}
+
+.hidc-elint-track .hidc-elint-track__data {
+  left: 50%;
+  top: 50%;
+  transform: translate(11px, -8px);
+  pointer-events: none;
+}
+
+.hidc-elint-track:hover,
+.hidc-elint-track--selected {
   z-index: 1;
-  background: rgba(220, 38, 38, 0.8);
-  color: #fff;
+}
+
+.hidc-elint-track:hover .hidc-elint-track__symbol,
+.hidc-elint-track--selected .hidc-elint-track__symbol {
+  filter: drop-shadow(0 0 3px rgba(248, 113, 113, 0.9));
+}
+
+.hidc-elint-track:focus-visible {
+  outline: 1px solid #fca5a5;
+  outline-offset: 2px;
 }
 
 .hidc-elint-popup {
