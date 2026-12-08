@@ -133,10 +133,10 @@ function CargoRow({ mission, canAccept, blockedReason, busy, onAccept, onFocusPo
       onKeyDown={(event) => { if (event.key === 'Enter') focus(); }}
     >
       <div className="hidc-mission__head">
-        <span className="map-ops-section__row-title">{mission.ppName}</span>
-        {mission.nearestNm != null && (
+        <span className="map-ops-section__row-title">{legTitle(mission)}</span>
+        {(mission.destination?.nm ?? mission.nearestNm) != null && (
           <span className="map-ops-section__row-meta" title={t('map.rightPanel.ops.cargo.nearestHint')}>
-            {`≈ ${formatNm(mission.nearestNm)}`}
+            {`≈ ${formatNm(mission.destination?.nm ?? mission.nearestNm)}`}
           </span>
         )}
       </div>

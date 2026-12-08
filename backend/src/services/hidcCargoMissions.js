@@ -87,7 +87,7 @@ function ppKey(value) {
 
 export function ppLabel(value) {
   const match = String(value || '').trim().match(/^PP[_\s-]*0*(\d+)$/i);
-  return match ? `PP_${match[1].padStart(2, '0')}` : String(value || '');
+  return match ? `PP ${match[1].padStart(2, '0')}` : String(value || '');
 }
 
 export function isCargoReady(pp, minCrates = CARGO_RULES.minCrates) {
@@ -360,7 +360,7 @@ export function createHidcCargoMissions(deps) {
       deps.pushFeed?.({
         type: 'ato.mission.completed',
         title: 'Trasporto cargo completato',
-        message: `${entry.pilotName || 'Un pilota'} ha svuotato ${entry.ppName}: ${entry.crates} casse consegnate (+${entry.xp} XP)`,
+        message: `${entry.pilotName || 'Un pilota'} ha svuotato ${ppLabel(entry.ppName)}: ${entry.crates} casse consegnate (+${entry.xp} XP)`,
         actor: entry.pilotName || null,
         metadata: { production_point_id: entry.ppId, crates: entry.crates, type: CARGO_TYPE, xp: entry.xp },
       });
@@ -427,7 +427,7 @@ export function createHidcCargoMissions(deps) {
     deps.pushFeed?.({
       type: 'ato.mission.accepted',
       title: 'Trasporto cargo accettato',
-      message: `${assignment.pilotName || 'Un pilota'} svuota ${assignment.ppName} (${crates} casse)`,
+      message: `${assignment.pilotName || 'Un pilota'} svuota ${ppLabel(assignment.ppName)} (${crates} casse)`,
       actor: assignment.pilotName,
       metadata: { production_point_id: assignment.ppId, crates, type: CARGO_TYPE, expires_at: assignment.expiresAt },
     });
@@ -460,7 +460,7 @@ export function createHidcCargoMissions(deps) {
       id: mission.id,
       type: CARGO_TYPE,
       ppId: mission.ppId,
-      ppName: mission.ppName,
+      ppName: ppLabel(mission.ppName),
       origin: mission.origin ? { lat: mission.origin.lat, lon: mission.origin.lon } : null,
       crates: mission.crates,
       // Estimate on the nearest BLUE airport; the queue may end up on another one.
@@ -479,7 +479,7 @@ export function createHidcCargoMissions(deps) {
       missionId: entry.missionId,
       type: CARGO_TYPE,
       ppId: entry.ppId,
-      ppName: entry.ppName,
+      ppName: ppLabel(entry.ppName),
       origin: entry.origin ? { lat: entry.origin.lat, lon: entry.origin.lon } : null,
       crates: entry.crates,
       delivered: Number(entry.delivered) || 0,
@@ -500,7 +500,7 @@ export function createHidcCargoMissions(deps) {
       .filter((entry) => !entry.deliveredAt && entry.origin)
       .map((entry) => ({
         id: entry.id,
-        name: entry.ppName,
+        name: ppLabel(entry.ppName),
         lat: entry.origin.lat,
         lon: entry.origin.lon,
         crates: Math.max(1, entry.crates - (Number(entry.delivered) || 0)),
@@ -514,6 +514,17 @@ export function createHidcCargoMissions(deps) {
     return [...state.active, ...state.history]
       .filter((entry) => entry.discordId === discordId)
       .map((entry) => publicAssignment(entry));
+  }
+
+  /**
+   * Drop-off airport a mission on the board would get if this pilot queued it now: the single airport of the route
+   * through their queue plus this mission, or with an empty queue the airport of this mission alone.
+   */
+  function plannedDestination(mission, mine) {
+    if (!mission.origin) return null;
+    const route = routeFor([...mine, { id: mission.id, ppName: mission.ppName, origin: mission.origin, crates: mission.crates }]);
+    if (!route?.dropoff) return null;
+    return { id: route.dropoff.id, name: route.dropoff.name, nm: route.distanceById?.[mission.id] ?? null };
   }
 
   function getPublicState(user, now = Date.now()) {
@@ -533,7 +544,7 @@ export function createHidcCargoMissions(deps) {
       },
       available: Object.values(state.board)
         .filter((mission) => !taken.has(mission.id))
-        .map(publicMission)
+        .map((mission) => ({ ...publicMission(mission), destination: plannedDestination(mission, mine) }))
         .sort((a, b) => b.crates - a.crates || a.ppName.localeCompare(b.ppName, undefined, { numeric: true })),
       mine: discordId
         ? {

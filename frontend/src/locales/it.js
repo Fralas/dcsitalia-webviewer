@@ -1375,7 +1375,7 @@ export default {
           title: 'Trasporto cargo',
           desc: 'Svuota il punto di produzione: recupera le casse (RETRIEVE) e portale a un aeroporto BLUE.',
           emptyPoint: 'Svuota il punto di produzione: {{crates}}',
-          nearestHint: 'Distanza dall\'aeroporto BLUE più vicino: con altri trasporti in coda la consegna può andare su un altro aeroporto',
+          nearestHint: 'Aeroporto e distanza di consegna se accodi ora questo trasporto: un solo aeroporto per tutti i trasporti in coda',
           queueHeading: 'I tuoi trasporti',
           availableHeading: 'Trasporti disponibili',
           pointsHeading: 'Punti di produzione',

@@ -1375,7 +1375,7 @@ export default {
           title: 'Cargo transport',
           desc: 'Empty the production point: retrieve the crates (RETRIEVE) and fly them to a BLUE airport.',
           emptyPoint: 'Empty the production point: {{crates}}',
-          nearestHint: 'Distance to the nearest BLUE airport: with other transports queued the delivery may go to another airport',
+          nearestHint: 'Delivery airport and distance if you queue this transport now: one airport for every queued transport',
           queueHeading: 'Your transports',
           availableHeading: 'Available transports',
           pointsHeading: 'Production points',
