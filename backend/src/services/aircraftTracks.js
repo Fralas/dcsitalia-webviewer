@@ -13,6 +13,23 @@ import fs from 'fs';
 
 const DEFAULT_TICK_SEC = 5;
 
+// Late-activation templates not yet activated: DCS still lists them and, when placed in the air, reports
+// them in the air, but they are frozen (ground speed 0, position identical tick after tick). A real AI
+// aircraft is never like that, so AI tracks are hidden until they move. Players are always shown.
+const FROZEN_MAX_KTS = 2;
+const FROZEN_POS_EPS = 0.00002;   // ~2 m in lat/lon
+const FROZEN_ALT_EPS_FT = 3;
+
+function isFrozenAi(entry, previous) {
+  if (entry.player) return false;
+  if (entry.kts >= FROZEN_MAX_KTS) return false;
+  // First sighting with no speed: wait until it moves before showing it.
+  if (!previous) return true;
+  return Math.abs(entry.lat - previous.lat) < FROZEN_POS_EPS
+    && Math.abs(entry.lon - previous.lon) < FROZEN_POS_EPS
+    && Math.abs((entry.alt_ft ?? 0) - (previous.alt_ft ?? 0)) < FROZEN_ALT_EPS_FT;
+}
+
 function toNum(value) {
   const n = Number(value);
   return Number.isFinite(n) ? n : null;
@@ -52,6 +69,7 @@ function normalizeAircraft(entry) {
  */
 export function createAircraftTracks({ io, file, pollMs = 1000 }) {
   let aircraft = [];
+  let lastPositions = new Map(); // id -> last normalized entry (all tracks, hidden ones included)
   let updatedAt = null;
   let tickSec = DEFAULT_TICK_SEC;
   let lastMtimeMs = 0;
@@ -65,6 +83,7 @@ export function createAircraftTracks({ io, file, pollMs = 1000 }) {
   };
 
   const clear = () => {
+    lastPositions = new Map();
     if (aircraft.length === 0) return;
     aircraft = [];
     updatedAt = Date.now();
@@ -101,7 +120,9 @@ export function createAircraftTracks({ io, file, pollMs = 1000 }) {
       lastMtimeMs = stat.mtimeMs;
 
       const incoming = Array.isArray(parsed?.aircraft) ? parsed.aircraft : [];
-      aircraft = incoming.map(normalizeAircraft).filter(Boolean);
+      const normalized = incoming.map(normalizeAircraft).filter(Boolean);
+      aircraft = normalized.filter((entry) => !isFrozenAi(entry, lastPositions.get(entry.id)));
+      lastPositions = new Map(normalized.map((entry) => [entry.id, entry]));
       tickSec = Math.max(1, toNum(parsed?.tick_sec) || DEFAULT_TICK_SEC);
       // Interpolation is anchored to when the file was written (mtime), not to the DCS clock.
       updatedAt = Math.round(stat.mtimeMs);
