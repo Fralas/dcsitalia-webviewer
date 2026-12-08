@@ -13,17 +13,25 @@ import fs from 'fs';
 
 const DEFAULT_TICK_SEC = 5;
 
-// Late-activation templates not yet activated: DCS still lists them and, when placed in the air, reports
-// them in the air, but they are frozen (ground speed 0, position identical tick after tick). A real AI
-// aircraft is never like that, so AI tracks are hidden until they move. Players are always shown.
-const FROZEN_MAX_KTS = 2;
+// Late-activation templates not yet activated: DCS still lists them as in the air, with the speed set in
+// the Mission Editor, but they never move (position identical tick after tick). A real AI aircraft always
+// moves between two ticks, so AI tracks are hidden until they move. Players are always shown.
 const FROZEN_POS_EPS = 0.00002;   // ~2 m in lat/lon
 const FROZEN_ALT_EPS_FT = 3;
 
+// Template groups that must never appear (unit name prefix, BLUE only: RED ids are anonymous).
+const HIDDEN_NAME_PREFIXES = String(process.env.AIRCRAFT_TRACKS_HIDE_PREFIXES ?? 'REGION_,FAC_')
+  .split(',').map((prefix) => prefix.trim().toUpperCase()).filter(Boolean);
+
+function isHiddenTemplate(entry) {
+  if (entry.player) return false;
+  const id = entry.id.toUpperCase();
+  return HIDDEN_NAME_PREFIXES.some((prefix) => id.startsWith(prefix));
+}
+
 function isFrozenAi(entry, previous) {
   if (entry.player) return false;
-  if (entry.kts >= FROZEN_MAX_KTS) return false;
-  // First sighting with no speed: wait until it moves before showing it.
+  // First sighting: wait one tick to see it move before showing it.
   if (!previous) return true;
   return Math.abs(entry.lat - previous.lat) < FROZEN_POS_EPS
     && Math.abs(entry.lon - previous.lon) < FROZEN_POS_EPS
@@ -121,7 +129,7 @@ export function createAircraftTracks({ io, file, pollMs = 1000 }) {
 
       const incoming = Array.isArray(parsed?.aircraft) ? parsed.aircraft : [];
       const normalized = incoming.map(normalizeAircraft).filter(Boolean);
-      aircraft = normalized.filter((entry) => !isFrozenAi(entry, lastPositions.get(entry.id)));
+      aircraft = normalized.filter((entry) => !isHiddenTemplate(entry) && !isFrozenAi(entry, lastPositions.get(entry.id)));
       lastPositions = new Map(normalized.map((entry) => [entry.id, entry]));
       tickSec = Math.max(1, toNum(parsed?.tick_sec) || DEFAULT_TICK_SEC);
       // Interpolation is anchored to when the file was written (mtime), not to the DCS clock.
