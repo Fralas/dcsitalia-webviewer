@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import socketService from '../../services/socket';
 import { getAircraftTracks } from '../../services/api';
-import { formatType } from './gciGeo';
+import { formatType, offsetLonLat } from './gciGeo';
 import { groundElevation, projectAt } from './gciProject';
 import './GciTracks.css';
 
@@ -18,7 +18,11 @@ import './GciTracks.css';
  *    units a few meters apart: below the maximum zoom one label per group (air defence first) carries "+N";
  *    at the maximum zoom every unit has its own label, stacked upwards with a leader line (with the map tilted
  *    the leaders rise from the terrain instead of diving into it);
- *  - click on a unit (symbol or label): onSelect(unit). Capture phase on the map container, like the GCI BRAA
+ *  - RED convoys (`convoys`: attack / recapture / artillery / SAM repair, DRED_GROUND) always, spotted or not:
+ *    live position of the lead vehicle, bigger red diamond with a heading leader, all alike. Data block at every
+ *    zoom, before the ground units' ones: "Convoy", vehicles / destination zone and speed (no type), never
+ *    the kind (attack, recapture, artillery, repair);
+ *  - click on a unit or convoy (symbol or label): onSelect(item). Capture phase on the map container, like the GCI BRAA
  *    tool, so the click never reaches MapLibre (zone / airport panels); every other click passes;
  *  - own overlay canvas under the aircraft one, redrawn on every map frame (terrain and pitch stay in step);
  *    no React state, no re-render of FrontlineMap on updates.
@@ -37,11 +41,49 @@ const OUTLINE = '#0b1220';
 // Draw order (higher on top) and label priority (higher first).
 const PRIORITY = { OTHER: 0, AAA: 1, SHORAD: 2 };
 
-const colorOf = (unit) => (unit.category === 'AAA' ? AAA_COLOR : RED_COLOR);
+// Convoys: all red, whatever their kind.
+const CONVOY_LEADER_M = 400;
+const CONVOY_MIN_KTS = 2;
+
+const isConvoy = (item) => Boolean(item?.kind);
+const colorOf = (item) => {
+  if (isConvoy(item)) return RED_COLOR;
+  return item.category === 'AAA' ? AAA_COLOR : RED_COLOR;
+};
 const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 export function groundUnitTitle(unit, language = 'it') {
   return formatType(unit?.type) || (language === 'en' ? 'Unknown' : 'Sconosciuto');
+}
+
+/** DCORE zone name (zone_012) as the map shows it (Zona 012). */
+export function formatZoneName(name, language = 'it') {
+  const raw = String(name || '').trim();
+  const match = raw.match(/^zone_(.+)$/i);
+  if (!match) return raw;
+  return `${language === 'en' ? 'Zone' : 'Zona'} ${match[1]}`;
+}
+
+// Convoys are never labelled with their kind (attack, recapture, artillery, repair): just "Convoy".
+const convoyWord = (language) => (language === 'en' ? 'Convoy' : 'Convoglio');
+const convoyVehicles = (convoy, language) => `${convoy.units} ${language === 'en' ? 'veh' : 'mezzi'}`;
+const convoyDest = (convoy, language) => (convoy.dest ? `→ ${formatZoneName(convoy.dest, language)}` : '');
+
+/** Two-line data block of a convoy: "Convoy" and vehicles / destination and speed (no vehicle type). */
+function convoyText(convoy, language) {
+  const line1 = `${convoyWord(language)} ${convoyVehicles(convoy, language)}`;
+  const line2 = [convoyDest(convoy, language), `${Math.round(convoy.kts)}kt`].filter(Boolean).join(' ');
+  return `${line1}\n${line2}`;
+}
+
+/** One-line title of a ground unit or convoy (coordinates popup). */
+export function groundContactTitle(item, nowMs, language = 'it') {
+  if (isConvoy(item)) {
+    return [`${convoyWord(language)} ${convoyVehicles(item, language)}`, formatType(item.type), convoyDest(item, language)]
+      .filter(Boolean).join(' · ');
+  }
+  const age = formatSpottedAge(item.spottedAt, nowMs, language);
+  return [groundUnitTitle(item, language), item.category, age].filter(Boolean).join(' \u00b7 ');
 }
 
 export function formatSpottedAge(spottedAt, nowMs, language) {
@@ -81,6 +123,32 @@ function drawSymbol(ctx, x, y, r, unit) {
   }
 }
 
+/** Convoy: bigger red diamond with a vehicle (ellipse) glyph, the same for every kind. */
+function drawConvoySymbol(ctx, x, y, r) {
+  const color = RED_COLOR;
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x, y - r);
+  ctx.lineTo(x + r, y);
+  ctx.lineTo(x, y + r);
+  ctx.lineTo(x - r, y);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(248,113,113,0.22)';
+  ctx.fill();
+  ctx.strokeStyle = OUTLINE;
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.ellipse(x, y, r * 0.42, r * 0.24, 0, 0, Math.PI * 2);
+  ctx.stroke();
+}
+
 /**
  * @param {import('maplibre-gl').Map|null} map
  * @param {boolean} visible
@@ -89,7 +157,7 @@ function drawSymbol(ctx, x, y, r, unit) {
  *        interactive false (spawn / tanker placement...): clicks are never captured.
  */
 export default function useGroundContactsLayer(map, visible, language = 'it', options = {}) {
-  const snapshotRef = useRef({ ground: [], clockOffsetMs: 0 });
+  const snapshotRef = useRef({ ground: [], convoys: [], clockOffsetMs: 0 });
   const visibleRef = useRef(visible);
   const languageRef = useRef(language);
   const optionsRef = useRef(options);
@@ -105,14 +173,22 @@ export default function useGroundContactsLayer(map, visible, language = 'it', op
     const apply = (data) => {
       if (!data) return;
       const ground = Array.isArray(data.ground) ? data.ground : [];
-      const previous = snapshotRef.current.ground;
+      const convoys = Array.isArray(data.convoys) ? data.convoys : [];
+      const previous = snapshotRef.current;
       const serverTime = Number(data.serverTime);
       snapshotRef.current = {
         ground,
+        convoys,
         clockOffsetMs: Number.isFinite(serverTime) ? serverTime - Date.now() : 0,
       };
+      // A selected convoy keeps moving: hand its new position to the popup (same id, so it stays open).
+      const { selectedId: current, onSelect } = optionsRef.current;
+      if (current && typeof onSelect === 'function') {
+        const fresh = convoys.find((item) => item.id === current);
+        if (fresh) onSelect(fresh);
+      }
       // Pushed every few seconds for the aircraft: redraw only when there is something to show or to clear.
-      if (ground.length || previous.length) drawRef.current();
+      if (ground.length || convoys.length || previous.ground.length || previous.convoys.length) drawRef.current();
     };
     getAircraftTracks().then((data) => { if (!cancelled) apply(data); }).catch(() => {});
     const unsubscribe = socketService.on('aircraft-tracks:updated', apply);
@@ -178,7 +254,9 @@ export default function useGroundContactsLayer(map, visible, language = 'it', op
       const placed = []; // { unit, p, box, hidden, stacked }
       for (let i = ordered.length - 1; i >= 0; i -= 1) {
         const { unit, p } = ordered[i];
-        const box = { x: p.x + 9, y: p.y - 8, w: LABEL_W, h: LABEL_H };
+        const box = isConvoy(unit)
+          ? { x: p.x + 13, y: p.y - 10, w: LABEL_W + 40, h: LABEL_H }
+          : { x: p.x + 9, y: p.y - 8, w: LABEL_W, h: LABEL_H };
         const owner = placed.find((o) => overlaps(box, o.box));
         if (!owner) {
           placed.push({ unit, p, box, hidden: 0, stacked: false });
@@ -204,7 +282,8 @@ export default function useGroundContactsLayer(map, visible, language = 'it', op
       const seen = new Set();
       const frameHits = [];
       const units = visibleRef.current ? snapshotRef.current.ground : [];
-      if (units.length) {
+      const convoys = visibleRef.current ? snapshotRef.current.convoys : [];
+      if (units.length || convoys.length) {
         const zoom = map.getZoom();
         const f = Math.min(1, Math.max(0, (zoom - 6) / 5));
         const r = 4.5 + 2.5 * f;
@@ -220,8 +299,12 @@ export default function useGroundContactsLayer(map, visible, language = 'it', op
           .sort((a, b) => (PRIORITY[a.category] ?? 0) - (PRIORITY[b.category] ?? 0))
           .map((unit) => ({ unit, p: projectAt(map, unit.lon, unit.lat, groundElevation(map, unit.lon, unit.lat)) }))
           .filter(({ p }) => inView(p));
+        const convoyItems = convoys
+          .map((unit) => ({ unit, p: projectAt(map, unit.lon, unit.lat, groundElevation(map, unit.lon, unit.lat)) }))
+          .filter(({ p }) => inView(p));
 
-        const placed = withLabels ? layoutLabels(ordered, atMaxZoom) : [];
+        // Convoy labels at every zoom and before the ground units' ones (last in the list = placed first).
+        const placed = layoutLabels(withLabels ? [...ordered, ...convoyItems] : convoyItems, atMaxZoom);
         const boxes = new Map(placed.map((entry) => [entry.unit.id, entry.box]));
 
         // Leader lines from each unit up to its stacked label (bottom-left corner), under the symbols.
@@ -241,21 +324,51 @@ export default function useGroundContactsLayer(map, visible, language = 'it', op
           drawSymbol(ctx, p.x, p.y, r, unit);
           frameHits.push({ unit, p, box: boxes.get(unit.id) || null });
         });
-        const sel = selected && ordered.find(({ unit }) => unit.id === selected);
+
+        // Convoys on top: heading leader (CONVOY_LEADER_M ahead, follows map bearing and pitch), then the symbol.
+        const rc = r + 3;
+        convoyItems.forEach(({ unit, p }) => {
+          if (unit.kts >= CONVOY_MIN_KTS) {
+            const [lon, lat] = offsetLonLat([unit.lon, unit.lat], unit.hdg, CONVOY_LEADER_M);
+            const q = projectAt(map, lon, lat, groundElevation(map, lon, lat));
+            if (q) {
+              const len = Math.hypot(q.x - p.x, q.y - p.y) || 1;
+              const k = Math.max(len, rc + 14) / len; // never shorter than the symbol at low zoom
+              ctx.globalAlpha = 0.95;
+              ctx.strokeStyle = colorOf(unit);
+              ctx.lineWidth = 2;
+              ctx.lineCap = 'round';
+              ctx.beginPath();
+              ctx.moveTo(p.x, p.y);
+              ctx.lineTo(p.x + (q.x - p.x) * k, p.y + (q.y - p.y) * k);
+              ctx.stroke();
+            }
+          }
+          ctx.globalAlpha = 1;
+          drawConvoySymbol(ctx, p.x, p.y, rc);
+          frameHits.push({ unit, p, box: boxes.get(unit.id) || null });
+        });
+
+        const sel = selected && [...ordered, ...convoyItems].find(({ unit }) => unit.id === selected);
         if (sel) {
           ctx.globalAlpha = 1;
           ctx.strokeStyle = '#fde68a';
           ctx.lineWidth = 1.5;
           ctx.beginPath();
-          ctx.arc(sel.p.x, sel.p.y, r + 5, 0, Math.PI * 2);
+          ctx.arc(sel.p.x, sel.p.y, (isConvoy(sel.unit) ? rc : r) + 5, 0, Math.PI * 2);
           ctx.stroke();
         }
         ctx.globalAlpha = 1;
 
         placed.forEach(({ unit, box, hidden }) => {
-          const age = formatSpottedAge(unit.spottedAt, nowMs, lang);
-          const more = hidden ? ` +${hidden}` : '';
-          const text = `${groundUnitTitle(unit, lang)}${more}\n${unit.category}${age ? ` ${age}` : ''}`;
+          let text;
+          if (isConvoy(unit)) {
+            text = convoyText(unit, lang);
+          } else {
+            const more = hidden ? ` +${hidden}` : '';
+            const age = formatSpottedAge(unit.spottedAt, nowMs, lang);
+            text = `${groundUnitTitle(unit, lang)}${more}\n${unit.category}${age ? ` ${age}` : ''}`;
+          }
           placeLabel(unit, box, text, seen, unit.id === selected);
         });
       }

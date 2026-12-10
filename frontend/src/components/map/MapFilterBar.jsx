@@ -7,8 +7,8 @@ const FILTER_ITEMS = [
   { key: 'showLogistics', icon: Forklift, label: 'Logistics, CSAR and Production Points', title: 'Logistics · CSAR · Production Points' },
   { key: 'showShips', icon: Ship, label: 'Ships', title: 'Ships' },
   { key: 'showAircraft', icon: Plane, label: 'Aircraft', title: 'Aircraft' },
-  // RED ground units spotted by DCORE DFOW (useGroundContactsLayer).
-  { key: 'showGroundContacts', icon: Binoculars, label: 'Spotted ground units', title: 'Spotted ground units (DFOW)' },
+  // RED ground units spotted by DCORE DFOW + RED convoys, always (useGroundContactsLayer).
+  { key: 'showGroundContacts', icon: Binoculars, label: 'RED ground units and convoys', title: 'RED ground: DFOW spotted units · convoys' },
   // SAM sites located by ELINT: ground tracks and MEZ rings (HidcMapElintLabels).
   { key: 'showSams', icon: Radar, label: 'SAM', title: 'SAM (ELINT)' },
 ];

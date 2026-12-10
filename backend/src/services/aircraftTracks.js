@@ -12,6 +12,8 @@ import fs from 'fs';
  *
  * The same file carries `ground`: RED ground units spotted by DCORE DFOW (fog of war). Their position is the one
  * at the moment of spotting (refreshed every few minutes by DFOW), not a live one: the browser never moves them.
+ * And `convoys`: RED attack / recapture / artillery / SAM repair convoys (DRED_GROUND), always shown, spotted or not, with the
+ * live position, heading and speed of the lead vehicle.
  */
 
 const DEFAULT_TICK_SEC = 5;
@@ -97,6 +99,32 @@ function normalizeGround(entry) {
   };
 }
 
+const CONVOY_KINDS = new Set(['attack', 'recapture', 'artillery', 'sam_repair']);
+
+function normalizeConvoy(entry) {
+  if (!entry || typeof entry !== 'object') return null;
+  const lat = toNum(entry.lat);
+  const lon = toNum(entry.lon);
+  if (lat === null || lon === null || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+  const id = String(entry.id || '').trim();
+  if (!id) return null;
+  const kind = String(entry.kind || '').toLowerCase();
+  const hdg = toNum(entry.hdg);
+  return {
+    id,
+    side: 'red',
+    kind: CONVOY_KINDS.has(kind) ? kind : 'attack',
+    units: Math.max(1, Math.round(toNum(entry.units) || 1)),
+    type: String(entry.type || '').trim(),
+    // Destination zone (DCORE zone name, e.g. zone_012): already public on the map.
+    dest: String(entry.dest || '').trim(),
+    lat,
+    lon,
+    hdg: hdg === null ? 0 : ((hdg % 360) + 360) % 360,
+    kts: Math.max(0, toNum(entry.kts) || 0),
+  };
+}
+
 /**
  * @param {object} deps
  * @param {import('socket.io').Server} deps.io
@@ -106,6 +134,7 @@ function normalizeGround(entry) {
 export function createAircraftTracks({ io, file, pollMs = 1000 }) {
   let aircraft = [];
   let ground = [];
+  let convoys = [];
   let lastPositions = new Map(); // id -> last normalized entry (all tracks, hidden ones included)
   let updatedAt = null;
   let tickSec = DEFAULT_TICK_SEC;
@@ -113,7 +142,7 @@ export function createAircraftTracks({ io, file, pollMs = 1000 }) {
   let busy = false;
   let timer = null;
 
-  const payload = () => ({ aircraft, ground, updatedAt, tickSec, serverTime: Date.now() });
+  const payload = () => ({ aircraft, ground, convoys, updatedAt, tickSec, serverTime: Date.now() });
 
   const broadcast = () => {
     io.volatile.emit('aircraft-tracks:updated', payload());
@@ -121,9 +150,10 @@ export function createAircraftTracks({ io, file, pollMs = 1000 }) {
 
   const clear = () => {
     lastPositions = new Map();
-    if (aircraft.length === 0 && ground.length === 0) return;
+    if (aircraft.length === 0 && ground.length === 0 && convoys.length === 0) return;
     aircraft = [];
     ground = [];
+    convoys = [];
     updatedAt = Date.now();
     broadcast();
   };
@@ -162,6 +192,7 @@ export function createAircraftTracks({ io, file, pollMs = 1000 }) {
       aircraft = normalized.filter((entry) => !isHiddenTemplate(entry) && !isFrozenAi(entry, lastPositions.get(entry.id)));
       lastPositions = new Map(normalized.map((entry) => [entry.id, entry]));
       ground = (Array.isArray(parsed?.ground) ? parsed.ground : []).map(normalizeGround).filter(Boolean);
+      convoys = (Array.isArray(parsed?.convoys) ? parsed.convoys : []).map(normalizeConvoy).filter(Boolean);
       tickSec = Math.max(1, toNum(parsed?.tick_sec) || DEFAULT_TICK_SEC);
       // Interpolation is anchored to when the file was written (mtime), not to the DCS clock.
       updatedAt = Math.round(stat.mtimeMs);

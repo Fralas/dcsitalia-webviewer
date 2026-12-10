@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { ElintPopup } from './HidcMapElintLabels';
-import { formatSpottedAge, groundUnitTitle } from './useGroundContactsLayer';
+import { groundContactTitle } from './useGroundContactsLayer';
 import './HidcMapElintLabels.css';
 
 /**
- * Coordinates of a RED ground unit spotted by DFOW (useGroundContactsLayer onSelect), to copy: same popup as the
+ * Coordinates of a RED ground unit spotted by DFOW or of a RED convoy (useGroundContactsLayer onSelect), to copy: same popup as the
  * ELINT SAM sites (DDM / DMS / MGRS). Follows the unit while the map moves; Esc or a click elsewhere closes it.
  */
 export default function HidcGroundContactPopup({ map, unit, language = 'it', onClose }) {
@@ -20,8 +20,7 @@ export default function HidcGroundContactPopup({ map, unit, language = 'it', onC
     }
     const sync = () => {
       const { x, y } = map.project([unit.lon, unit.lat]);
-      const age = formatSpottedAge(unit.spottedAt, Date.now(), language);
-      const label = [groundUnitTitle(unit, language), unit.category, age].filter(Boolean).join(' · ');
+      const label = groundContactTitle(unit, Date.now(), language);
       setFrame({ id: unit.id, label, lat: unit.lat, lon: unit.lon, x, y, width: map.getContainer().clientWidth });
     };
     const events = ['move', 'zoom', 'resize'];
