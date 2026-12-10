@@ -212,7 +212,8 @@ async function copyText(text) {
   }
 }
 
-function ElintPopup({ frame, language, onClose }) {
+// Also used by the DFOW ground units popup (HidcGroundContactPopup.jsx).
+export function ElintPopup({ frame, language, onClose }) {
   const [copied, setCopied] = useState(null);
   const timerRef = useRef(null);
   const it = language === 'it';

@@ -9,6 +9,9 @@ import fs from 'fs';
  *  - one broadcast per DCS tick, as volatile (a slow client skips a frame instead of queueing them);
  *  - the payload is compact; the browser interpolates between ticks with heading and speed.
  * When DCS stops writing (mission down, server crash) the tracks are cleared after staleMs.
+ *
+ * The same file carries `ground`: RED ground units spotted by DCORE DFOW (fog of war). Their position is the one
+ * at the moment of spotting (refreshed every few minutes by DFOW), not a live one: the browser never moves them.
  */
 
 const DEFAULT_TICK_SEC = 5;
@@ -69,6 +72,31 @@ function normalizeAircraft(entry) {
   };
 }
 
+const GROUND_CATEGORIES = new Set(['SHORAD', 'AAA', 'OTHER']);
+
+function normalizeGround(entry) {
+  if (!entry || typeof entry !== 'object') return null;
+  const lat = toNum(entry.lat);
+  const lon = toNum(entry.lon);
+  if (lat === null || lon === null || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+  const id = String(entry.id || '').trim();
+  if (!id) return null;
+  const category = String(entry.category || '').toUpperCase();
+  const spottedAt = toNum(entry.spotted_at);
+  return {
+    id,
+    side: 'red',
+    // Anonymous like the RED aircraft: type and DFOW category only, never the unit or group name.
+    type: String(entry.type || '').trim(),
+    category: GROUND_CATEGORIES.has(category) ? category : 'OTHER',
+    lat,
+    lon,
+    alt_ft: toNum(entry.alt_ft),
+    // Unix ms of the DFOW pass that saw the unit.
+    spottedAt: spottedAt === null ? null : spottedAt * 1000,
+  };
+}
+
 /**
  * @param {object} deps
  * @param {import('socket.io').Server} deps.io
@@ -77,6 +105,7 @@ function normalizeAircraft(entry) {
  */
 export function createAircraftTracks({ io, file, pollMs = 1000 }) {
   let aircraft = [];
+  let ground = [];
   let lastPositions = new Map(); // id -> last normalized entry (all tracks, hidden ones included)
   let updatedAt = null;
   let tickSec = DEFAULT_TICK_SEC;
@@ -84,7 +113,7 @@ export function createAircraftTracks({ io, file, pollMs = 1000 }) {
   let busy = false;
   let timer = null;
 
-  const payload = () => ({ aircraft, updatedAt, tickSec, serverTime: Date.now() });
+  const payload = () => ({ aircraft, ground, updatedAt, tickSec, serverTime: Date.now() });
 
   const broadcast = () => {
     io.volatile.emit('aircraft-tracks:updated', payload());
@@ -92,8 +121,9 @@ export function createAircraftTracks({ io, file, pollMs = 1000 }) {
 
   const clear = () => {
     lastPositions = new Map();
-    if (aircraft.length === 0) return;
+    if (aircraft.length === 0 && ground.length === 0) return;
     aircraft = [];
+    ground = [];
     updatedAt = Date.now();
     broadcast();
   };
@@ -131,6 +161,7 @@ export function createAircraftTracks({ io, file, pollMs = 1000 }) {
       const normalized = incoming.map(normalizeAircraft).filter(Boolean);
       aircraft = normalized.filter((entry) => !isHiddenTemplate(entry) && !isFrozenAi(entry, lastPositions.get(entry.id)));
       lastPositions = new Map(normalized.map((entry) => [entry.id, entry]));
+      ground = (Array.isArray(parsed?.ground) ? parsed.ground : []).map(normalizeGround).filter(Boolean);
       tickSec = Math.max(1, toNum(parsed?.tick_sec) || DEFAULT_TICK_SEC);
       // Interpolation is anchored to when the file was written (mtime), not to the DCS clock.
       updatedAt = Math.round(stat.mtimeMs);

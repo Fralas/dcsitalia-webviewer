@@ -51,3 +51,17 @@
 .gci-label.is-ground {
   opacity: 0.6;
 }
+
+/* RED ground units spotted by DFOW (useGroundContactsLayer.js): AAA in orange, like its symbol. */
+.gci-label.is-dfow.is-aaa {
+  color: #fdba74;
+}
+
+.gci-label.is-dfow.is-aaa::first-line {
+  color: #ffedd5;
+}
+
+.gci-label.is-dfow.is-selected,
+.gci-label.is-dfow.is-selected::first-line {
+  color: #fde68a;
+}

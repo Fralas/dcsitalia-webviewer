@@ -25,6 +25,8 @@ import { importantWeaponsAirports, importantWeaponsCarriers, importantWeaponsHel
 import tankIcon from '../assets/tank-icon.svg';
 import socketService from '../services/socket';
 import useAircraftTracksLayer from './map/useAircraftTracksLayer';
+import useGroundContactsLayer from './map/useGroundContactsLayer';
+import HidcGroundContactPopup from './map/HidcGroundContactPopup';
 import GciTools from './map/GciTools';
 import SantaSleigh from './map/SantaSleigh';
 import { acceptDcsarTask, acceptMission, cancelDbuildPlacement, cancelMission, completeDcsarTask, completeMission, composeAirportLogisticsMission, confirmDbuildPlacement, createDbuildPlacement, createOrder, getAirliftPlayers, getAirportOccupancy, getCombatMissions, getConvoys, getDcsar, getDbuildCatalog, getDbuildPlacements, getElintContacts, getFeed, getFrontlineZones, getHidcLogisticsAlerts, getLogisticsRouteVisibility, getMissions, getPilotUnlocks, getServerTime, getTankerOptions, getTankerRoutes, purchaseAirportLogistics, setAirportLogisticsRoutePriority, getProductionPoints, getShipPositions, getSpawnOptions, getWebSpawnMarkers, requestProductionPointUpgrade, retrieveProductionPointCrates, spawnAirportInfantry, spawnAirportCrate, spawnAirportCrateBundle, spawnMapAction, spawnTanker, updateAirportOrder } from '../services/api';
@@ -144,6 +146,7 @@ const DEFAULT_MAP_FILTERS = {
   showProductionPoints: true,
   showShips: true,
   showAircraft: true,
+  showGroundContacts: true,
   showSams: true,
 };
 
@@ -608,6 +611,10 @@ const SPAWN_OFFSET_METERS = 2;
 const SPAWN_OFFSET_BEARING_DEG = 90;
 const MAP_ZOOM_DEFAULT_MAX = 14;
 const MAP_ZOOM_AIRPORT_MAX = 16;
+// With the DFOW ground units layer on: zoom far enough to tell apart the units of a spotted group
+// (a few tens of meters apart). Esri imagery has real tiles up to z18 over the whole theatre (z19 is a
+// "no data" placeholder in the countryside), so the satellite source stops at z18 too.
+const MAP_ZOOM_GROUND_MAX = 18;
 const MAP_ZOOM_SPAWN_MAX = MAP_ZOOM_AIRPORT_MAX;
 const MAP_ICON_PP_SIZE = 26;
 const MAP_ICON_PP_FRAME = 36;
@@ -2661,6 +2668,7 @@ function MapLibreFlatMapView({
   ships,
   showShips,
   showAircraft = true,
+  showGroundContacts = true,
   language = 'it',
   spawnPlacementActive,
   onSpawnPlace,
@@ -2721,6 +2729,17 @@ function MapLibreFlatMapView({
   const [mapInstance, setMapInstance] = useState(null);
   // Real-time BLUE aircraft (DBRIDGE_Tracks) drawn as GCI tracks: own sources/layers, no React re-render per update.
   const aircraftTracks = useAircraftTracksLayer(mapInstance, showAircraft, language);
+  // RED ground units spotted by DFOW (same DBRIDGE_Tracks file, `ground`): fixed at the spotted position.
+  // Click on a unit: its coordinates to copy (taken before the zone / airport click handlers).
+  const [selectedGroundUnit, setSelectedGroundUnit] = useState(null);
+  useGroundContactsLayer(mapInstance, showGroundContacts, language, {
+    selectedId: selectedGroundUnit?.id ?? null,
+    onSelect: setSelectedGroundUnit,
+    interactive: !placementActive,
+  });
+  useEffect(() => {
+    if (!showGroundContacts || placementActive) setSelectedGroundUnit(null);
+  }, [showGroundContacts, placementActive]);
   const mapReadyNotifiedRef = useRef(false);
   const onMapReadyRef = useRef(onMapReady);
   onMapReadyRef.current = onMapReady;
@@ -2773,6 +2792,7 @@ function MapLibreFlatMapView({
           'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
         ],
         tileSize: 256,
+        maxzoom: MAP_ZOOM_GROUND_MAX,
         attribution: 'Tiles &copy; Esri',
       },
       terrainDem: {
@@ -5438,6 +5458,12 @@ function MapLibreFlatMapView({
         />
       )}
       <HidcMapElintLabels map={mapInstance} contacts={elintContacts} language={language} />
+      <HidcGroundContactPopup
+        map={mapInstance}
+        unit={selectedGroundUnit}
+        language={language}
+        onClose={() => setSelectedGroundUnit(null)}
+      />
       <GciTools map={mapInstance} tracks={aircraftTracks} visible={showAircraft} language={language} />
       <SantaSleigh map={mapInstance} language={language} />
       <HidcMapZoneNumberLabels
@@ -6523,7 +6549,9 @@ export default function FrontlineMap({ language = 'en', tacticalMapId, airportsD
     return pp?.coordinates || null;
   }, [retrieveMode, productionPoints]);
 
-  const mapMaxZoom = (spawnMode || retrieveMode || tankerMode || selectedAirportId) ? MAP_ZOOM_AIRPORT_MAX : MAP_ZOOM_DEFAULT_MAX;
+  const mapMaxZoom = filters.showGroundContacts
+    ? MAP_ZOOM_GROUND_MAX
+    : ((spawnMode || retrieveMode || tankerMode || selectedAirportId) ? MAP_ZOOM_AIRPORT_MAX : MAP_ZOOM_DEFAULT_MAX);
 
   const tacticalFocusCoordinates = spawnAirportCenter
     || retrievePpCenter
@@ -7735,6 +7763,7 @@ export default function FrontlineMap({ language = 'en', tacticalMapId, airportsD
                       ships={mapShipsWithDebug}
                       showShips={filters.showShips}
                       showAircraft={filters.showAircraft}
+                      showGroundContacts={filters.showGroundContacts}
                       language={language}
                       spawnPlacementActive={Boolean(spawnMode)}
                       onSpawnPlace={handleSpawnPlace}
