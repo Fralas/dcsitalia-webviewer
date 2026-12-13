@@ -120,6 +120,19 @@ function drawText(ctx, text, x, y, color) {
   ctx.fillText(text, x, y);
 }
 
+// Site answer { paths: { group: [[lat, lon, road], ...] } } -> Map(group -> [[lon, lat], ...]).
+function toPaths(res) {
+  return new Map(Object.entries(res?.paths || {})
+    .map(([name, pts]) => [name, (Array.isArray(pts) ? pts : []).map(([lat, lon]) => [lon, lat])]));
+}
+
+// Identity of the route DCS reports for a group: its destination (the route shrinks while the group drives it, the
+// destination stays until a new order).
+function routeSignature(group) {
+  const wps = group?.waypoints || [];
+  return wps.length ? wps[wps.length - 1].join(',') : '';
+}
+
 /**
  * @param {import('maplibre-gl').Map|null} map
  * @param {object} options
@@ -137,7 +150,9 @@ export default function useBlueGroundLayer(map, options) {
   const drawRef = useRef(() => {});
   const selectionRef = useRef(new Set());
   const pendingRef = useRef([]); // planned waypoints [lon, lat] (Shift)
-  const localRoutesRef = useRef(new Map()); // group -> { wps: [[lon, lat]], at } until DCS reports the route
+  // Route drawn as soon as an order is clicked: straight lines (or the road preview), then the road route of the
+  // site's answer, until DCS reports a route different from the one it had before the order.
+  const localRoutesRef = useRef(new Map()); // group -> { wps: [[lon, lat]], at, before: DCS route signature, sending }
   const previewRef = useRef({ key: '', paths: new Map() }); // road routes of the planned waypoints (site pathfinding)
   optionsRef.current = options;
   const { visible, command } = options;
@@ -272,9 +287,13 @@ export default function useBlueGroundLayer(map, options) {
           const group = snap.groups.get(name);
           let wps = (group?.waypoints || []).map(([lat, lon]) => [lon, lat]);
           const local = localRoutes.get(name);
-          if (local && (wps.length || Date.now() - local.at > LOCAL_ROUTE_MS)) localRoutes.delete(name);
+          const reported = wps.length && routeSignature(group) !== local?.before;
+          if (local && (reported || Date.now() - local.at > LOCAL_ROUTE_MS)) localRoutes.delete(name);
           else if (local) wps = local.wps;
-          if (wps.length) drawPath(lead, wps, selection.has(name) ? 'rgba(253,230,138,0.85)' : 'rgba(96,165,250,0.75)', [6, 4]);
+          if (!wps.length) return;
+          const color = selection.has(name) ? 'rgba(253,230,138,0.85)' : 'rgba(96,165,250,0.75)';
+          // Still waiting for the site: finer dash, the road route replaces it when the answer arrives.
+          drawPath(lead, wps, color, localRoutes.get(name)?.sending ? [2, 4] : [6, 4]);
         });
         if (pendingRef.current.length) {
           const preview = previewRef.current.key === planKey() ? previewRef.current.paths : null;
@@ -362,21 +381,32 @@ export default function useBlueGroundLayer(map, options) {
     };
     // Road routes of the planned waypoints, asked to the site after each new waypoint (answers for an older plan
     // are dropped).
+    // One request at a time: waypoints added meanwhile are previewed together when it returns (the straight lines
+    // are drawn at once anyway).
+    let previewBusy = false;
+    let previewAgain = false;
     const requestPreview = () => {
       const groups = [...selectionRef.current];
       const points = pendingRef.current;
       const onPreview = optionsRef.current.onPreview;
       if (!onPreview || !groups.length || !points.length) return;
+      if (previewBusy) { previewAgain = true; return; }
+      previewBusy = true;
       const key = planKey();
       Promise.resolve(onPreview(groups, points.map(([lon, lat]) => ({ lat, lon }))))
         .then((res) => {
           if (disposed || planKey() !== key) return;
-          const paths = new Map(Object.entries(res?.paths || {})
-            .map(([name, pts]) => [name, (Array.isArray(pts) ? pts : []).map(([lat, lon]) => [lon, lat])]));
-          previewRef.current = { key, paths };
+          previewRef.current = { key, paths: toPaths(res) };
           draw();
         })
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => {
+          previewBusy = false;
+          if (previewAgain && !disposed) {
+            previewAgain = false;
+            if (planKey() !== previewRef.current.key) requestPreview();
+          }
+        });
     };
     const setSelection = (names) => {
       selectionRef.current = new Set(names);
@@ -385,19 +415,54 @@ export default function useBlueGroundLayer(map, options) {
       draw();
     };
 
+    // The route is drawn at the click (road preview of this plan when there is one, else straight lines) and
+    // replaced by the road route of the answer. One order at a time: clicks while one is on its way are not sent
+    // one by one, only the last one leaves when the answer arrives (its route is drawn at once all the same).
+    let orderBusy = false;
+    let nextOrder = null;
+    const postOrder = (groups, wps, local) => {
+      orderBusy = true;
+      Promise.resolve(optionsRef.current.onOrder?.(groups, wps.map(([lon, lat]) => ({ lat, lon }))))
+        .then((res) => {
+          const paths = toPaths(res);
+          groups.forEach((name) => {
+            const entry = localRoutesRef.current.get(name);
+            if (entry !== local.get(name)) return; // a newer click took over
+            entry.sending = false;
+            if (paths.get(name)?.length) entry.wps = paths.get(name);
+          });
+        })
+        .catch(() => groups.forEach((name) => {
+          if (localRoutesRef.current.get(name) === local.get(name)) localRoutesRef.current.delete(name);
+        }))
+        .finally(() => {
+          orderBusy = false;
+          if (disposed) return;
+          const queued = nextOrder;
+          nextOrder = null;
+          if (queued) postOrder(queued.groups, queued.wps, queued.local);
+          draw();
+        });
+    };
     const sendOrder = (points) => {
       const groups = [...selectionRef.current];
       if (!groups.length || !points.length) return;
       const wps = points.slice(0, MAX_WAYPOINTS);
       const at = Date.now();
-      // Shown until DCS reports the route: the road preview of this plan when there is one, else straight lines.
       const preview = previewRef.current.key === planKey() ? previewRef.current.paths : null;
-      groups.forEach((name) => localRoutesRef.current.set(name, { wps: preview?.get(name) || wps, at }));
+      const local = new Map();
+      groups.forEach((name) => {
+        const entry = {
+          wps: preview?.get(name) || wps, at, sending: true,
+          before: routeSignature(snapshotRef.current.groups.get(name)),
+        };
+        localRoutesRef.current.set(name, entry);
+        local.set(name, entry);
+      });
       pendingRef.current = [];
       draw();
-      Promise.resolve(optionsRef.current.onOrder?.(groups, wps.map(([lon, lat]) => ({ lat, lon }))))
-        .catch(() => groups.forEach((name) => localRoutesRef.current.delete(name)))
-        .finally(() => draw());
+      if (orderBusy) nextOrder = { groups, wps, local };
+      else postOrder(groups, wps, local);
     };
 
     // Ordered point: the click, moved onto a drivable road when one is close.
