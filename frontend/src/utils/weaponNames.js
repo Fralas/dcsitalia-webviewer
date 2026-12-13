@@ -1,0 +1,395 @@
+/**
+ * Display names of the DCS warehouse items ("weapons.<category>.<id>" in <airport>_weapons.csv).
+ * Each weapon is shown with the designation of its country of origin: US/NATO for western weapons
+ * (AIM-120C AMRAAM, Mk 82), Russian for Soviet/Russian ones (R-27ER, Kh-29L, KAB-500Kr), French, Swedish,
+ * Chinese ones with their own (Super 530D, Rb 75, PL-12).
+ * Russian weapons also carry their NATO reporting name as a search alias ("Adder" finds R-77).
+ * Items without an entry fall back to the DCS id with "_" shown as "-".
+ * Tanks, pods, adapters, torpedoes, gun rounds, SNEB, OH-58D smoke, WWII weapons and ids in braces are not shown (isHiddenWeapon).
+ */
+
+/** id (the part after "weapons.<category>.") -> [display name, ...search aliases] */
+const NAMES = {
+  // ── Air-to-air: US ──
+  AIM_120: ['AIM-120 AMRAAM'],
+  AIM_120B: ['AIM-120B AMRAAM'],
+  AIM_120C: ['AIM-120C AMRAAM'],
+  AIM_54: ['AIM-54 Phoenix'],
+  AIM_54A_Mk47: ['AIM-54A Phoenix (Mk 47)'],
+  AIM_54A_Mk60: ['AIM-54A Phoenix (Mk 60)'],
+  AIM_54C_Mk47: ['AIM-54C Phoenix (Mk 47)'],
+  AIM_54C_Mk60: ['AIM-54C Phoenix (Mk 60)'],
+  AIM_7: ['AIM-7M Sparrow'],
+  'AIM-7E': ['AIM-7E Sparrow'],
+  'HB-AIM-7E': ['AIM-7E Sparrow'],
+  'AIM-7E-2': ['AIM-7E-2 Sparrow'],
+  'HB-AIM-7E-2': ['AIM-7E-2 Sparrow'],
+  'AIM-7F': ['AIM-7F Sparrow'],
+  'AIM-AIM_7F': ['AIM-7F Sparrow'],
+  'AIM-7MH': ['AIM-7MH Sparrow'],
+  'AIM-7P': ['AIM-7P Sparrow'],
+  AIM_9: ['AIM-9M Sidewinder'],
+  'AIM-9M': ['AIM-9M Sidewinder'],
+  'AIM-9E': ['AIM-9E Sidewinder'],
+  'AIM-9J': ['AIM-9J Sidewinder'],
+  'AIM-9JULI': ['AIM-9JULI Sidewinder'],
+  'AIM-9L': ['AIM-9L Sidewinder'],
+  'AIM-9P': ['AIM-9P Sidewinder'],
+  'AIM-9P3': ['AIM-9P3 Sidewinder'],
+  'AIM-9P5': ['AIM-9P5 Sidewinder'],
+  AIM_9X: ['AIM-9X Sidewinder'],
+  'GAR-8': ['GAR-8 Sidewinder', 'AIM-9B'],
+  CATM_9M: ['CATM-9M (training)'],
+  OH58D_FIM_92: ['FIM-92 Stinger'],
+
+  // ── Air-to-air: Soviet / Russian ──
+  P_24R: ['R-24R', 'AA-7 Apex'],
+  P_24T: ['R-24T', 'AA-7 Apex'],
+  P_27P: ['R-27R', 'AA-10 Alamo'],
+  P_27PE: ['R-27ER', 'AA-10 Alamo'],
+  'R-27ER': ['R-27ER', 'AA-10 Alamo'],
+  P_27T: ['R-27T', 'AA-10 Alamo'],
+  P_27TE: ['R-27ET', 'AA-10 Alamo'],
+  P_33E: ['R-33', 'AA-9 Amos'],
+  P_40R: ['R-40RD', 'AA-6 Acrid'],
+  P_40T: ['R-40TD', 'AA-6 Acrid'],
+  P_60: ['R-60M', 'AA-8 Aphid'],
+  'R-60': ['R-60', 'AA-8 Aphid'],
+  P_73: ['R-73', 'AA-11 Archer'],
+  P_77: ['R-77', 'AA-12 Adder'],
+  'R-77': ['R-77', 'AA-12 Adder'],
+  'R-13M': ['R-13M', 'AA-2 Atoll'],
+  'R-13M1': ['R-13M1', 'AA-2 Atoll'],
+  'R-3R': ['R-3R', 'AA-2 Atoll'],
+  'R-3S': ['R-3S', 'AA-2 Atoll'],
+  'R-55': ['R-55', 'AA-1 Alkali'],
+  RS2US: ['RS-2US', 'AA-1 Alkali'],
+  Igla_1E: ['Igla-1E', 'SA-16 Gimlet'],
+
+  // ── Air-to-air: French / Swedish / Chinese ──
+  MICA_R: ['MICA EM'],
+  MICA_T: ['MICA IR'],
+  Super_530D: ['Super 530D'],
+  'Matra Super 530D': ['Super 530D'],
+  Super_530F: ['Super 530F'],
+  R_530F_EM: ['R.530 EM'],
+  R_530F_IR: ['R.530 IR'],
+  R_550: ['R.550 Magic'],
+  R_550_M1: ['R.550 Magic 1'],
+  MMagicII: ['R.550 Magic 2'],
+  Mistral: ['Mistral'],
+  'Rb 24': ['Rb 24', 'AIM-9B'],
+  'Rb 24J': ['Rb 24J', 'AIM-9P'],
+  'Rb 74': ['Rb 74', 'AIM-9L'],
+  'PL-12': ['PL-12', 'SD-10'],
+  'SD-10': ['SD-10', 'PL-12'],
+  'PL-5EII': ['PL-5EII'],
+  'PL-PL_5EII': ['PL-5EII'],
+  'PL-8A': ['PL-8A'],
+  'PL-8B': ['PL-8B'],
+
+  // ── Air-to-ground: US ──
+  ADM_141A: ['ADM-141A TALD'],
+  ADM_141B: ['ADM-141B TALD'],
+  AGM_114: ['AGM-114 Hellfire'],
+  AGM_114K: ['AGM-114K Hellfire'],
+  AGM_119: ['AGM-119 Penguin'],
+  AGM_122: ['AGM-122 Sidearm'],
+  AGM_12A: ['AGM-12A Bullpup'],
+  AGM_12B: ['AGM-12B Bullpup'],
+  AGM_12C_ED: ['AGM-12C Bullpup'],
+  AGM_130: ['AGM-130'],
+  AGM_154: ['AGM-154 JSOW'],
+  AGM_154A: ['AGM-154A JSOW'],
+  AGM_154B: ['AGM-154B JSOW'],
+  AGM_154C: ['AGM-154C JSOW'],
+  AGM_45A: ['AGM-45A Shrike'],
+  AGM_45B: ['AGM-45B Shrike'],
+  AGM_65A: ['AGM-65A Maverick'],
+  AGM_65B: ['AGM-65B Maverick'],
+  AGM_65D: ['AGM-65D Maverick'],
+  AGM_65E: ['AGM-65E Maverick'],
+  AGM_65F: ['AGM-65F Maverick'],
+  AGM_65G: ['AGM-65G Maverick'],
+  AGM_65H: ['AGM-65H Maverick'],
+  AGM_65K: ['AGM-65K Maverick'],
+  AGM_65L: ['AGM-65L Maverick'],
+  TGM_65D: ['TGM-65D Maverick (training)'],
+  TGM_65G: ['TGM-65G Maverick (training)'],
+  TGM_65H: ['TGM-65H Maverick (training)'],
+  CATM_65K: ['CATM-65K Maverick (training)'],
+  AGM_78A: ['AGM-78A Standard ARM'],
+  AGM_78B: ['AGM-78B Standard ARM'],
+  HB_AGM_78: ['AGM-78 Standard ARM'],
+  AGM_84A: ['AGM-84A Harpoon'],
+  AGM_84D: ['AGM-84D Harpoon'],
+  AGM_84E: ['AGM-84E SLAM'],
+  AGM_84H: ['AGM-84H SLAM-ER'],
+  AGM_86: ['AGM-86 ALCM'],
+  AGM_86C: ['AGM-86C CALCM'],
+  AGM_88: ['AGM-88 HARM'],
+  AGM_88C: ['AGM-88C HARM'],
+  AGR_20A: ['AGR-20A APKWS'],
+  AGR_20_M282: ['AGR-20 APKWS (M282)'],
+  TOW: ['BGM-71 TOW'],
+
+  // ── Air-to-ground: Soviet / Russian ──
+  X_22: ['Kh-22', 'AS-4 Kitchen'],
+  X_25ML: ['Kh-25ML', 'AS-10 Karen'],
+  X_25MR: ['Kh-25MR', 'AS-10 Karen'],
+  X_25MP: ['Kh-25MP', 'AS-12 Kegler'],
+  Kh25MP_PRGS1VP: ['Kh-25MP (PRGS-1VP)', 'AS-12 Kegler'],
+  X_28: ['Kh-28', 'AS-9 Kyle'],
+  X_29L: ['Kh-29L', 'AS-14 Kedge'],
+  'Kh-29L': ['Kh-29L', 'AS-14 Kedge'],
+  X_29T: ['Kh-29T', 'AS-14 Kedge'],
+  X_31A: ['Kh-31A', 'AS-17 Krypton'],
+  X_31P: ['Kh-31P', 'AS-17 Krypton'],
+  X_35: ['Kh-35', 'AS-20 Kayak'],
+  X_41: ['Kh-41'],
+  X_555: ['Kh-555', 'AS-15 Kent'],
+  X_58: ['Kh-58U', 'AS-11 Kilter'],
+  X_59M: ['Kh-59M', 'AS-18 Kazoo'],
+  X_65: ['Kh-65'],
+  X_101: ['Kh-101', 'AS-23 Kodiak'],
+  'Kh-66_Grom': ['Kh-66 Grom'],
+  S_25L: ['S-25L'],
+  AT_6: ['9M114 Shturm', 'AT-6 Spiral'],
+  Ataka_9M120: ['9M120 Ataka', 'AT-9 Spiral-2'],
+  Ataka_9M120F: ['9M120F Ataka', 'AT-9 Spiral-2'],
+  Ataka_9M220: ['9M220O Ataka', 'AT-9 Spiral-2'],
+  Vikhr_M: ['Vikhr-M', 'AT-16 Scallion'],
+
+  // ── Air-to-ground: European / Chinese ──
+  ALARM: ['ALARM'],
+  Sea_Eagle: ['Sea Eagle'],
+  Kormoran: ['Kormoran'],
+  HOT3_MBDA: ['HOT 3'],
+  SPIKE_ER: ['Spike-ER'],
+  SPIKE_ER2: ['Spike-ER2'],
+  BK90_MJ1: ['Bk 90 (MJ1)'],
+  BK90_MJ2: ['Bk 90 (MJ2)'],
+  BK90_MJ1_MJ2: ['Bk 90 (MJ1+MJ2)'],
+  DWS39_MJ1: ['DWS 39 (MJ1)'],
+  DWS39_MJ2: ['DWS 39 (MJ2)'],
+  DWS39_MJ1_MJ2: ['DWS 39 (MJ1+MJ2)'],
+  Rb_04: ['Rb 04'],
+  RB75: ['Rb 75', 'AGM-65A'],
+  RB75B: ['Rb 75B', 'AGM-65B'],
+  RB75T: ['Rb 75T'],
+  C_701IR: ['C-701IR'],
+  C_701T: ['C-701T'],
+  C_802AK: ['C-802AK'],
+  CM_802AKG: ['CM-802AKG'],
+  'CM-802AKG': ['CM-802AKG'],
+  KD_20: ['KD-20'],
+  KD_63: ['KD-63'],
+  KD_63B: ['KD-63B'],
+  LS_6: ['LS-6'],
+  LS_6_500: ['LS-6-500'],
+  'BRM-1_90MM': ['BRM-1 90 mm'],
+
+  // ── Bombs: US ──
+  AGM_62: ['AGM-62 Walleye'],
+  AGM_62_I: ['AGM-62 Walleye II'],
+  BDU_33: ['BDU-33'],
+  BDU_45: ['BDU-45'],
+  BDU_45B: ['BDU-45/B'],
+  BDU_45LGB: ['BDU-45 LGB'],
+  BDU_50HD: ['BDU-50HD'],
+  BDU_50LD: ['BDU-50LD'],
+  BDU_50LGB: ['BDU-50LGB'],
+  'BLU-3_GROUP': ['BLU-3'],
+  'BLU-3B_GROUP': ['BLU-3/B'],
+  'BLU-4B_GROUP': ['BLU-4/B'],
+  CBU_103: ['CBU-103 WCMD'],
+  CBU_105: ['CBU-105 WCMD'],
+  CBU_52B: ['CBU-52/B'],
+  CBU_87: ['CBU-87 CEM'],
+  CBU_97: ['CBU-97 SFW'],
+  CBU_99: ['CBU-99 Rockeye II'],
+  ROCKEYE: ['Mk 20 Rockeye'],
+  GBU_10: ['GBU-10 Paveway II'],
+  GBU_12: ['GBU-12 Paveway II'],
+  GBU_16: ['GBU-16 Paveway II'],
+  GBU_24: ['GBU-24 Paveway III'],
+  GBU_27: ['GBU-27 Paveway III'],
+  GBU_28: ['GBU-28 Paveway III'],
+  GBU_8_B: ['GBU-8/B HOBOS'],
+  GBU_15_V_1_B: ['GBU-15(V)1/B'],
+  HB_F4E_GBU15V1: ['GBU-15(V)1/B'],
+  GBU_15_V_31_B: ['GBU-15(V)31/B'],
+  GBU_31: ['GBU-31(V)1/B JDAM'],
+  GBU_31_V_2B: ['GBU-31(V)2/B JDAM'],
+  GBU_31_V_3B: ['GBU-31(V)3/B JDAM'],
+  GBU_31_V_4B: ['GBU-31(V)4/B JDAM'],
+  GBU_32_V_2B: ['GBU-32(V)2/B JDAM'],
+  GBU_38: ['GBU-38 JDAM'],
+  GBU_54_V_1B: ['GBU-54(V)1/B LJDAM'],
+  GBU_39: ['GBU-39 SDB'],
+  GBU_43: ['GBU-43/B MOAB'],
+  LUU_2B: ['LUU-2/B'],
+  M_117: ['M117'],
+  Mk_81: ['Mk 81'],
+  Mk_82: ['Mk 82'],
+  MK_82AIR: ['Mk 82 AIR'],
+  MK_82SNAKEYE: ['Mk 82 Snakeye'],
+  Mk_82Y: ['Mk 82Y'],
+  Mk_83: ['Mk 83'],
+  Mk_83AIR: ['Mk 83 AIR'],
+  Mk_83CT: ['Mk 83 CT'],
+  Mk_84: ['Mk 84'],
+  Mk_84AIR_GP: ['Mk 84 AIR GP'],
+  Mk_84AIR_TP: ['Mk 84 AIR TP'],
+  MK106: ['Mk 106'],
+  MK76: ['Mk 76'],
+
+  // ── Bombs: Soviet / Russian ──
+  BetAB_500: ['BetAB-500'],
+  BetAB_500ShP: ['BetAB-500ShP'],
+  'BETAB-500M': ['BetAB-500M'],
+  'BETAB-500S': ['BetAB-500S'],
+  FAB_50: ['FAB-50'],
+  FAB_100: ['FAB-100'],
+  FAB_100M: ['FAB-100M'],
+  FAB_100SV: ['FAB-100SV'],
+  FAB_250: ['FAB-250'],
+  'FAB-250M54': ['FAB-250 M-54'],
+  'FAB-250M54TU': ['FAB-250 M-54TU'],
+  'FAB-250-M62': ['FAB-250 M-62'],
+  FAB_500: ['FAB-500 M-62'],
+  'FAB-500M54': ['FAB-500 M-54'],
+  'FAB-500M54TU': ['FAB-500 M-54TU'],
+  'FAB-500SL': ['FAB-500SL'],
+  'FAB-500TA': ['FAB-500TA'],
+  FAB_1500: ['FAB-1500 M-54'],
+  KAB_500: ['KAB-500L'],
+  KAB_500Kr: ['KAB-500Kr'],
+  KAB_500S: ['KAB-500S'],
+  KAB_1500Kr: ['KAB-1500Kr'],
+  KAB_1500LG: ['KAB-1500LG'],
+  KAB_1500T: ['KAB-1500T'],
+  RBK_250: ['RBK-250 PTAB-2.5M'],
+  RBK_250_275_AO_1SCH: ['RBK-250-275 AO-1SCh'],
+  RBK_500AO: ['RBK-500AO'],
+  RBK_500U: ['RBK-500U PTAB-1M'],
+  RBK_500U_OAB_2_5RT: ['RBK-500U OAB-2.5RT'],
+  SAB_100MN: ['SAB-100MN'],
+  SAB_250_200: ['SAB-250-200'],
+  'OFAB-100-120TU': ['OFAB-100-120TU'],
+
+  // ── Bombs: European / Chinese ──
+  BAP_100: ['BAP-100'],
+  BL_755: ['BL755'],
+  BLG66: ['BLG 66 Belouga'],
+  BLG66_BELOUGA: ['BLG 66 Belouga'],
+  BLG66_EG: ['BLG 66 EG Belouga'],
+  Durandal: ['Durandal', 'BLU-107'],
+  SAMP125LD: ['SAMP 125 LD'],
+  SAMP250HD: ['SAMP 250 HD'],
+  SAMP250LD: ['SAMP 250 LD'],
+  SAMP400HD: ['SAMP 400 HD'],
+  SAMP400LD: ['SAMP 400 LD'],
+  LS_6_100: ['LS-6-100'],
+  Type_200A: ['Type 200A'],
+
+  // ── Rockets ──
+  C_5: ['S-5KO', 'S-5'],
+  S_5KP: ['S-5KP'],
+  S_5M: ['S-5M'],
+  'S-5M': ['S-5M'],
+  S5M1_HEFRAG_FFAR: ['S-5M1'],
+  S5MO_HEFRAG_FFAR: ['S-5MO'],
+  C_8: ['S-8KOM', 'S-8'],
+  C_8OFP2: ['S-8OFP2', 'S-8'],
+  C_8OM: ['S-8OM', 'S-8'],
+  C_8CM: ['S-8TsM', 'S-8'],
+  C_8CM_BU: ['S-8TsM (Blue)', 'S-8'],
+  C_8CM_GN: ['S-8TsM (Green)', 'S-8'],
+  C_8CM_RD: ['S-8TsM (Red)', 'S-8'],
+  C_8CM_VT: ['S-8TsM (Violet)', 'S-8'],
+  C_8CM_WH: ['S-8TsM (White)', 'S-8'],
+  C_8CM_YE: ['S-8TsM (Yellow)', 'S-8'],
+  C_13: ['S-13OF', 'S-13'],
+  C_24: ['S-24B', 'S-24'],
+  C_25: ['S-25-OFM', 'S-25'],
+  HYDRA_70_M151: ['Hydra 70 M151'],
+  HYDRA_70_M151_M433: ['Hydra 70 M151 (M433)'],
+  HYDRA_70_M156: ['Hydra 70 M156'],
+  HYDRA_70_M229: ['Hydra 70 M229'],
+  HYDRA_70_M257: ['Hydra 70 M257'],
+  HYDRA_70_M259: ['Hydra 70 M259'],
+  HYDRA_70_M274: ['Hydra 70 M274'],
+  HYDRA_70_M282: ['Hydra 70 M282'],
+  HYDRA_70_MK1: ['Hydra 70 Mk 1'],
+  HYDRA_70_MK5: ['Hydra 70 Mk 5'],
+  HYDRA_70_MK61: ['Hydra 70 Mk 61'],
+  HYDRA_70_WTU1B: ['Hydra 70 WTU-1/B'],
+  FFAR_Mk61: ['FFAR Mk 61'],
+  Zuni_127: ['Zuni 127 mm'],
+  ARAKM70BAP: ['ARAK M70B AP'],
+  ARAKM70BAPPX: ['ARAK M70B AP (PX)'],
+  ARAKM70BHE: ['ARAK M70B HE'],
+  ARF8M3API: ['ARF-8/M3 API'],
+  ARF8M3HEI: ['ARF-8/M3 HEI'],
+  ARF8M3TPSM: ['ARF-8/M3 TP-SM'],
+};
+
+/** "weapons.missiles.AIM_120C" -> "AIM_120C" */
+export function weaponId(item) {
+  return String(item || '').replace(/^weapons\.[a-z_]+\./i, '');
+}
+
+// Not shown in the search: whole categories (tanks, pods, pylons, torpedoes, gun rounds)...
+const HIDDEN_CATEGORIES = new Set(['droptanks', 'containers', 'adapters', 'torpedoes', 'shells']);
+// ...SNEB rockets, OH-58D smoke grenades...
+const SNEB = /^SNEB_/i;
+const OH58D_SMOKE = /^OH58D_.*Smoke_Grenade$/i;
+// ...and WWII weapons.
+const WWII = new Set([
+  // bombs
+  'AB_250_2_SD_2', 'AB_250_2_SD_10A', 'AB_500_1_SD_10A',
+  'AN_M30A1', 'AN_M57', 'AN_M64', 'AN_M65', 'AN_M66',
+  'SC_50', 'SC_250_T1_L2', 'SC_250_T3_J', 'SC_500_J', 'SC_500_L2', 'SD_250_Stg', 'SD_500_A',
+  'British_GP_250LB_Bomb_Mk1', 'British_GP_250LB_Bomb_Mk4', 'British_GP_250LB_Bomb_Mk5',
+  'British_GP_500LB_Bomb_Mk1', 'British_GP_500LB_Bomb_Mk4', 'British_GP_500LB_Bomb_Mk4_Short',
+  'British_GP_500LB_Bomb_Mk5', 'British_MC_250LB_Bomb_Mk1', 'British_MC_250LB_Bomb_Mk2',
+  'British_MC_500LB_Bomb_Mk1_Short', 'British_MC_500LB_Bomb_Mk2',
+  'British_SAP_250LB_Bomb_Mk5', 'British_SAP_500LB_Bomb_Mk5', 'BEER_BOMB',
+  // rockets
+  'British_AP_25LBNo1_3INCHNo1', 'British_HE_60LBFNo1_3INCHNo1', 'British_HE_60LBSAPNo2_3INCHNo1',
+  'HVAR', 'HVAR USN Mk28 Mod4', 'M8rocket', 'R4M', 'RS-82', 'Tiny Tim', 'WGr21',
+  // guided
+  'ASM_N_2',
+]);
+
+/** "weapons.missiles.AIM_120C" -> "missiles" */
+export function weaponCategory(item) {
+  return String(item || '').match(/^weapons\.([a-z_]+)\./i)?.[1]?.toLowerCase() || '';
+}
+
+/**
+ * Items not shown in the search: ids in braces ("{Eclair}", "{SMOKE_WHITE}"), drop tanks, pods/containers,
+ * adapters, torpedoes, gun rounds, SNEB rockets, OH-58D smoke grenades and WWII weapons.
+ */
+export function isHiddenWeapon(item) {
+  const id = weaponId(item);
+  return /[{}]/.test(id) || HIDDEN_CATEGORIES.has(weaponCategory(item)) || SNEB.test(id) || OH58D_SMOKE.test(id) || WWII.has(id);
+}
+
+function fallbackName(id) {
+  return id.replace(/_+/g, '-').replace(/-{2,}/g, '-').replace(/^-|-$/g, '').trim();
+}
+
+/** Display name of a warehouse item, with the designation of its country of origin. */
+export function weaponDisplayName(item) {
+  const id = weaponId(item);
+  if (NAMES[id]) return NAMES[id][0];
+  return fallbackName(id);
+}
+
+/** Extra names to search an item by: the DCS id and, for Russian weapons, the NATO reporting name. */
+export function weaponSearchNames(item) {
+  const id = weaponId(item);
+  return [id, ...(NAMES[id]?.slice(1) || [])];
+}
