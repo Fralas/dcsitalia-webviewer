@@ -2805,6 +2805,9 @@ function MapLibreFlatMapView({
         type: 'raster',
         tiles: [CARTO_DARK_NOLABELS_TILE_URL],
         tileSize: 256,
+        // Detail stops at z10 (coast, water, towns, main roads only): deeper Carto draws every street and the
+        // buildings, which clash with the DCS road network. Deeper zooms enlarge the z10 tiles (colours untouched).
+        maxzoom: 10,
         attribution: '&copy; OpenStreetMap contributors, &copy; CARTO',
       },
       esriSatellite: {
