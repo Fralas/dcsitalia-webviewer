@@ -63,6 +63,7 @@ import { createDiscordGateway } from './services/discordGateway.js';
 import { createDiscordLinkHelp } from './services/discordLinkHelp.js';
 import { proxyCartoBasemapTile } from './services/cartoBasemapProxy.js';
 import { createAircraftTracks } from './services/aircraftTracks.js';
+import * as roadRouter from './services/roadRouter.js';
 import { createGciBraa } from './services/gciBraa.js';
 import {
   LIDC_EXPORT_FILES,
@@ -3881,6 +3882,144 @@ app.get('/api/elint/contacts', (req, res) => {
 app.get('/api/aircraft-tracks', (req, res) => {
   res.set('Cache-Control', 'no-store');
   res.json(aircraftTracks.getState());
+});
+
+/**
+ * GET /api/blue-ground - BLUE ground units and groups exported by DCORE DBRIDGE_Ground (also pushed on the
+ * blue-ground:updated socket event when they change).
+ */
+app.get('/api/blue-ground', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json(aircraftTracks.getBlueState());
+});
+
+// RTS-style orders to BLUE ground groups (DCORE DBRIDGE_Ground.lua). Same limits as DCORE CONFIG.ground.
+const GROUND_MOVE_MAX_GROUPS = 20;
+const GROUND_MOVE_MAX_WAYPOINTS = 8;
+
+// Shared by /api/ground/route (preview) and /api/ground/move: actor with the unlock, commandable groups, waypoints.
+function parseGroundOrder(req, res) {
+  const actor = getSessionActor(req);
+  if (!actor) {
+    res.status(401).json({ error: 'Not authenticated' });
+    return null;
+  }
+  try {
+    hidcCampaign.requireUnlock(actor, 'tactical_commander');
+  } catch (error) {
+    res.status(Number(error.status) || 403).json({ error: error.message || 'Livello pilota insufficiente' });
+    return null;
+  }
+
+  const names = [...new Set((Array.isArray(req.body?.groups) ? req.body.groups : [])
+    .map((name) => String(name || '').trim())
+    .filter(Boolean))];
+  if (names.length === 0) {
+    res.status(400).json({ error: 'Nessun gruppo selezionato' });
+    return null;
+  }
+  if (names.length > GROUND_MOVE_MAX_GROUPS) {
+    res.status(400).json({ error: `Massimo ${GROUND_MOVE_MAX_GROUPS} gruppi per ordine` });
+    return null;
+  }
+  const groups = names.filter((name) => aircraftTracks.getBlueGroup(name)?.commandable);
+  if (groups.length === 0) {
+    res.status(400).json({ error: 'Nessuno dei gruppi selezionati e\' comandabile' });
+    return null;
+  }
+
+  const rawWaypoints = Array.isArray(req.body?.waypoints) ? req.body.waypoints : [];
+  if (rawWaypoints.length === 0 || rawWaypoints.length > GROUND_MOVE_MAX_WAYPOINTS) {
+    res.status(400).json({ error: `Da 1 a ${GROUND_MOVE_MAX_WAYPOINTS} waypoint` });
+    return null;
+  }
+  const waypoints = [];
+  for (const wp of rawWaypoints) {
+    const lat = Number(wp?.lat);
+    const lon = Number(wp?.lon);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+      res.status(400).json({ error: 'Waypoint non valido' });
+      return null;
+    }
+    waypoints.push({ lat: Math.round(lat * 1e6) / 1e6, lon: Math.round(lon * 1e6) / 1e6 });
+  }
+  return { actor, groups, waypoints };
+}
+
+// Fastest road route per group ({ name: [[lat, lon, road], ...] }), from the last exported position of its lead unit.
+// Null when the road graph is not available (DCORE then plans on its own, nearest road only).
+async function planGroundRoutes(groups, waypoints) {
+  if (!(await roadRouter.ensureLoaded())) return null;
+  const cache = new Map();
+  const paths = {};
+  for (const name of groups) {
+    const start = aircraftTracks.getBlueGroupPosition(name);
+    if (!start) continue;
+    const result = roadRouter.route(start, waypoints, cache);
+    if (result) paths[name] = result.points;
+  }
+  return paths;
+}
+
+/**
+ * POST /api/ground/route - Preview of the road routes of an order (nothing is sent to DCS).
+ * Body: { groups: [groupName], waypoints: [{ lat, lon }] }. Requires the Tactical Commander unlock.
+ */
+app.post('/api/ground/route', async (req, res) => {
+  const order = parseGroundOrder(req, res);
+  if (!order) return;
+  try {
+    const paths = await planGroundRoutes(order.groups, order.waypoints);
+    res.json({ paths: paths || {}, roads: Boolean(paths) });
+  } catch (error) {
+    logger.error('Ground route preview failed', { error: error.message });
+    res.status(500).json({ error: 'Calcolo percorso non riuscito' });
+  }
+});
+
+/**
+ * POST /api/ground/move - Move BLUE ground groups along waypoints.
+ * Body: { groups: [groupName], waypoints: [{ lat, lon }] }. Requires the Tactical Commander unlock.
+ * The site computes the fastest road route of each group (roadRouter) and DCS gets every point of it ("On Road"
+ * between road points), 3 m apart between groups (DCORE DBRIDGE_Ground).
+ */
+app.post('/api/ground/move', async (req, res) => {
+  const order = parseGroundOrder(req, res);
+  if (!order) return;
+  const { actor, groups, waypoints } = order;
+  let paths = null;
+  try {
+    paths = await planGroundRoutes(groups, waypoints);
+  } catch (error) {
+    logger.error('Ground route failed, DCORE plans the order', { error: error.message });
+  }
+
+  let command;
+  try {
+    command = enqueueWebCommand({
+      id: randomUUID(),
+      type: 'ground_move',
+      keyword: null,
+      groups,
+      waypoints,
+      paths: paths || undefined,
+      lat: waypoints[0].lat,
+      lon: waypoints[0].lon,
+      requested_by: actor.name,
+      requested_by_id: actor.id,
+      ts: Date.now(),
+    });
+  } catch (error) {
+    return respondWebCommandError(res, error);
+  }
+  // The routes go back with the answer: the map draws them at once, without waiting for DCS to report them.
+  return res.json({
+    success: true,
+    commandId: command.id,
+    command: { id: command.id, type: command.type, keyword: null },
+    groups,
+    paths: paths || {},
+  });
 });
 
 /**

@@ -54,6 +54,8 @@ const LAYERS = [
   },
 ];
 const LAYER_IDS = LAYERS.map((layer) => layer.id);
+/** Layers a ground vehicle can drive on (no rail, no casing): waypoint snapping in useBlueGroundLayer. */
+export const DRIVABLE_ROAD_LAYER_IDS = LAYERS.filter((layer) => layer.cls !== 'rail' && !layer.id.endsWith('-casing')).map((layer) => layer.id);
 const EMPTY_FC = { type: 'FeatureCollection', features: [] };
 
 /** {"v":1,"c":{class:[line,...]}} -> GeoJSON lines with properties.c = class. */

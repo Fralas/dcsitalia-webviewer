@@ -27,10 +27,11 @@ import socketService from '../services/socket';
 import useAircraftTracksLayer from './map/useAircraftTracksLayer';
 import useGroundContactsLayer from './map/useGroundContactsLayer';
 import useRoadsLayer from './map/useRoadsLayer';
+import useBlueGroundLayer from './map/useBlueGroundLayer';
 import HidcGroundContactPopup from './map/HidcGroundContactPopup';
 import GciTools from './map/GciTools';
 import SantaSleigh from './map/SantaSleigh';
-import { acceptDcsarTask, acceptMission, cancelDbuildPlacement, cancelMission, completeDcsarTask, completeMission, composeAirportLogisticsMission, confirmDbuildPlacement, createDbuildPlacement, createOrder, getAirliftPlayers, getAirportOccupancy, getCombatMissions, getConvoys, getDcsar, getDbuildCatalog, getDbuildPlacements, getElintContacts, getFeed, getFrontlineZones, getHidcLogisticsAlerts, getLogisticsRouteVisibility, getMissions, getPilotUnlocks, getServerTime, getTankerOptions, getTankerRoutes, purchaseAirportLogistics, setAirportLogisticsRoutePriority, getProductionPoints, getShipPositions, getSpawnOptions, getWebSpawnMarkers, requestProductionPointUpgrade, retrieveProductionPointCrates, spawnAirportInfantry, spawnAirportCrate, spawnAirportCrateBundle, spawnMapAction, spawnTanker, updateAirportOrder } from '../services/api';
+import { acceptDcsarTask, acceptMission, cancelDbuildPlacement, cancelMission, completeDcsarTask, completeMission, composeAirportLogisticsMission, confirmDbuildPlacement, createDbuildPlacement, createOrder, getAirliftPlayers, getAirportOccupancy, getCombatMissions, getConvoys, getDcsar, getDbuildCatalog, getDbuildPlacements, getElintContacts, getFeed, getFrontlineZones, getHidcLogisticsAlerts, getLogisticsRouteVisibility, getMissions, getPilotUnlocks, getServerTime, getTankerOptions, getTankerRoutes, moveGroundGroups, previewGroundRoute, purchaseAirportLogistics, setAirportLogisticsRoutePriority, getProductionPoints, getShipPositions, getSpawnOptions, getWebSpawnMarkers, requestProductionPointUpgrade, retrieveProductionPointCrates, spawnAirportInfantry, spawnAirportCrate, spawnAirportCrateBundle, spawnMapAction, spawnTanker, updateAirportOrder } from '../services/api';
 import ZoneMissionCard from './map/ZoneMissionCard';
 import LiveFeedPanel from './map/LiveFeedPanel';
 import MapFilterBar from './map/MapFilterBar';
@@ -148,6 +149,8 @@ const DEFAULT_MAP_FILTERS = {
   showShips: true,
   showAircraft: true,
   showGroundContacts: true,
+  // BLUE ground units (useBlueGroundLayer); RTS orders with the Tactical Commander unlock.
+  showBlueGround: true,
   showSams: true,
 };
 
@@ -2672,6 +2675,10 @@ function MapLibreFlatMapView({
   showShips,
   showAircraft = true,
   showGroundContacts = true,
+  showBlueGround = true,
+  blueCommand = false,
+  onBlueOrder,
+  onBluePreview,
   roadsTerrain = null,
   language = 'it',
   spawnPlacementActive,
@@ -2746,6 +2753,14 @@ function MapLibreFlatMapView({
   }, [showGroundContacts, placementActive]);
   // In-game road network of the theater, under every other layer.
   useRoadsLayer(mapInstance, true, roadsTerrain);
+  // BLUE ground units; with the Tactical Commander unlock RTS selection and move orders (always on).
+  useBlueGroundLayer(mapInstance, {
+    visible: showBlueGround,
+    command: blueCommand,
+    interactive: !placementActive,
+    onOrder: onBlueOrder,
+    onPreview: onBluePreview,
+  });
   const mapReadyNotifiedRef = useRef(false);
   const onMapReadyRef = useRef(onMapReady);
   onMapReadyRef.current = onMapReady;
@@ -5641,6 +5656,23 @@ export default function FrontlineMap({ language = 'en', tacticalMapId, airportsD
     }, COMMAND_TOAST_VISIBLE_MS + COMMAND_TOAST_FADE_MS);
   }, []);
 
+  // Tactical Commander: RTS orders to BLUE ground groups (useBlueGroundLayer -> POST /api/ground/move).
+  const tacticalCommanderUnlocked = Boolean(
+    pilotUnlocks?.unlocks?.find((entry) => entry.key === 'tactical_commander')?.unlocked,
+  );
+  // Always on with the unlock (no toggle): left drag selects, right drag pans (middle stays the camera angle).
+  const blueCommandActive = tacticalCommanderUnlocked && filters.showBlueGround;
+  const handleBlueOrder = useCallback(async (groups, waypoints) => {
+    try {
+      const response = await moveGroundGroups(groups, waypoints);
+      if (response?.commandId) pendingCommandIdsRef.current.add(response.commandId);
+      return response;
+    } catch (error) {
+      showCommandToast({ ok: false, message: error.message || 'Ordine non inviato.', balance: null });
+      throw error;
+    }
+  }, [showCommandToast]);
+
   // Refreshed on login change and every time the right-click menu opens (level ups mid-session).
   const mapContextMenuOpen = Boolean(mapContextMenu);
   useEffect(() => {
@@ -7770,6 +7802,10 @@ export default function FrontlineMap({ language = 'en', tacticalMapId, airportsD
                       showShips={filters.showShips}
                       showAircraft={filters.showAircraft}
                       showGroundContacts={filters.showGroundContacts}
+                      showBlueGround={filters.showBlueGround}
+                      blueCommand={blueCommandActive}
+                      onBlueOrder={handleBlueOrder}
+                      onBluePreview={previewGroundRoute}
                       roadsTerrain={ROADS_TERRAIN_BY_SLUG[tacticalMap?.slug] || null}
                       language={language}
                       spawnPlacementActive={Boolean(spawnMode)}

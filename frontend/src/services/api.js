@@ -929,6 +929,21 @@ export async function getAircraftTracks() {
   return fetchAPI('/aircraft-tracks');
 }
 
+/** BLUE ground units and groups ({ units, groups, updatedAt, tickSec, serverTime }). */
+export async function getBlueGround() {
+  return fetchAPI('/blue-ground');
+}
+
+/** Order BLUE ground groups (by name) along waypoints ([{ lat, lon }]); needs the Tactical Commander unlock. */
+export async function moveGroundGroups(groups, waypoints) {
+  return fetchAPI('/ground/move', { method: 'POST', body: JSON.stringify({ groups, waypoints }) });
+}
+
+/** Road route preview of an order: { paths: { group: [[lat, lon, road], ...] }, roads } (nothing sent to DCS). */
+export async function previewGroundRoute(groups, waypoints) {
+  return fetchAPI('/ground/route', { method: 'POST', body: JSON.stringify({ groups, waypoints }) });
+}
+
 /** GCI BRAA hooks of the signed-in user ([{ id, player, target }], full list), sent to the pilots in game. */
 export async function setGciBraaHooks(hooks) {
   return fetchAPI('/gci/braa', { method: 'PUT', body: JSON.stringify({ hooks }) });

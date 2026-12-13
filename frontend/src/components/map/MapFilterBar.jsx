@@ -1,4 +1,4 @@
-import { Binoculars, Blend, Forklift, Plane, Radar, Satellite, Ship } from 'lucide-react';
+import { Binoculars, Blend, Forklift, Plane, Radar, Satellite, Ship, Truck } from 'lucide-react';
 import './MapFilterBar.css';
 
 const FILTER_ITEMS = [
@@ -9,6 +9,8 @@ const FILTER_ITEMS = [
   { key: 'showAircraft', icon: Plane, label: 'Aircraft', title: 'Aircraft' },
   // RED ground units spotted by DCORE DFOW + RED convoys, always (useGroundContactsLayer).
   { key: 'showGroundContacts', icon: Binoculars, label: 'RED ground units and convoys', title: 'RED ground: DFOW spotted units · convoys' },
+  // BLUE ground units (useBlueGroundLayer), commandable with the Tactical Commander unlock.
+  { key: 'showBlueGround', icon: Truck, label: 'BLUE ground units', title: 'BLUE ground units' },
   // SAM sites located by ELINT: ground tracks and MEZ rings (HidcMapElintLabels).
   { key: 'showSams', icon: Radar, label: 'SAM', title: 'SAM (ELINT)' },
 ];

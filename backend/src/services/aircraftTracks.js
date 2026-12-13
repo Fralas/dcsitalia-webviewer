@@ -14,6 +14,10 @@ import fs from 'fs';
  * at the moment of spotting (refreshed every few minutes by DFOW), not a live one: the browser never moves them.
  * And `convoys`: RED attack / recapture / artillery / SAM repair convoys (DRED_GROUND), always shown, spotted or not, with the
  * live position, heading and speed of the lead vehicle.
+ *
+ * And `blue_ground` / `blue_groups`: BLUE ground units (DCORE DBRIDGE_Ground.lua, full rescan every 30 s, groups moving
+ * on a site order every tick). They go out on their own socket event, `blue-ground:updated`, only when they changed:
+ * parked vehicles cost nothing after the first send.
  */
 
 const DEFAULT_TICK_SEC = 5;
@@ -125,6 +129,42 @@ function normalizeConvoy(entry) {
   };
 }
 
+function normalizeBlueUnit(entry) {
+  if (!entry || typeof entry !== 'object') return null;
+  const lat = toNum(entry.lat);
+  const lon = toNum(entry.lon);
+  if (lat === null || lon === null || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+  const id = String(entry.id || '').trim();
+  const group = String(entry.g || '').trim();
+  if (!id || !group) return null;
+  const hdg = toNum(entry.hdg);
+  return {
+    id,
+    group,
+    type: String(entry.type || '').trim(),
+    lat,
+    lon,
+    hdg: hdg === null ? 0 : ((hdg % 360) + 360) % 360,
+    kts: Math.max(0, toNum(entry.kts) || 0),
+  };
+}
+
+function normalizeBlueGroup(entry) {
+  if (!entry || typeof entry !== 'object') return null;
+  const name = String(entry.g || '').trim();
+  if (!name) return null;
+  const waypoints = (Array.isArray(entry.wps) ? entry.wps : [])
+    .map((wp) => (Array.isArray(wp) ? [toNum(wp[0]), toNum(wp[1])] : null))
+    .filter((wp) => wp && wp[0] !== null && wp[1] !== null);
+  return {
+    name,
+    // Commandable from the site (Combined Arms vehicle prefixes, checked again by DCORE).
+    commandable: entry.cmd === true,
+    units: Math.max(0, Math.round(toNum(entry.units) || 0)),
+    waypoints,
+  };
+}
+
 /**
  * @param {object} deps
  * @param {import('socket.io').Server} deps.io
@@ -135,6 +175,10 @@ export function createAircraftTracks({ io, file, pollMs = 1000 }) {
   let aircraft = [];
   let ground = [];
   let convoys = [];
+  let blueUnits = [];
+  let blueGroups = [];
+  let blueSignature = '';
+  let blueUpdatedAt = null;
   let lastPositions = new Map(); // id -> last normalized entry (all tracks, hidden ones included)
   let updatedAt = null;
   let tickSec = DEFAULT_TICK_SEC;
@@ -148,8 +192,22 @@ export function createAircraftTracks({ io, file, pollMs = 1000 }) {
     io.volatile.emit('aircraft-tracks:updated', payload());
   };
 
+  const bluePayload = () => ({ units: blueUnits, groups: blueGroups, updatedAt: blueUpdatedAt, tickSec, serverTime: Date.now() });
+
+  // Sent only when the BLUE ground picture changed (not volatile: a missed frame would stay stale until the next change).
+  const setBlue = (units, groups, at) => {
+    const signature = JSON.stringify([units, groups]);
+    if (signature === blueSignature) return;
+    blueSignature = signature;
+    blueUnits = units;
+    blueGroups = groups;
+    blueUpdatedAt = at;
+    io.emit('blue-ground:updated', bluePayload());
+  };
+
   const clear = () => {
     lastPositions = new Map();
+    setBlue([], [], Date.now());
     if (aircraft.length === 0 && ground.length === 0 && convoys.length === 0) return;
     aircraft = [];
     ground = [];
@@ -194,6 +252,11 @@ export function createAircraftTracks({ io, file, pollMs = 1000 }) {
       ground = (Array.isArray(parsed?.ground) ? parsed.ground : []).map(normalizeGround).filter(Boolean);
       convoys = (Array.isArray(parsed?.convoys) ? parsed.convoys : []).map(normalizeConvoy).filter(Boolean);
       tickSec = Math.max(1, toNum(parsed?.tick_sec) || DEFAULT_TICK_SEC);
+      setBlue(
+        (Array.isArray(parsed?.blue_ground) ? parsed.blue_ground : []).map(normalizeBlueUnit).filter(Boolean),
+        (Array.isArray(parsed?.blue_groups) ? parsed.blue_groups : []).map(normalizeBlueGroup).filter(Boolean),
+        Math.round(stat.mtimeMs),
+      );
       // Interpolation is anchored to when the file was written (mtime), not to the DCS clock.
       updatedAt = Math.round(stat.mtimeMs);
       broadcast();
@@ -216,8 +279,17 @@ export function createAircraftTracks({ io, file, pollMs = 1000 }) {
       timer = null;
     },
     getState: payload,
+    getBlueState: bluePayload,
+    /** BLUE ground group by name from the last export, or null. */
+    getBlueGroup: (name) => blueGroups.find((entry) => entry.name === name) || null,
+    /** Position of the lead unit of a BLUE ground group ({ lat, lon }), or null. */
+    getBlueGroupPosition: (name) => {
+      const unit = blueUnits.find((entry) => entry.group === name);
+      return unit ? { lat: unit.lat, lon: unit.lon } : null;
+    },
     sendTo(socket) {
       socket.emit('aircraft-tracks:updated', payload());
+      socket.emit('blue-ground:updated', bluePayload());
     },
   };
 }
