@@ -149,8 +149,6 @@ const DEFAULT_MAP_FILTERS = {
   showAircraft: true,
   showGroundContacts: true,
   showSams: true,
-  // In-game road network (useRoadsLayer): off by default, the files are a few MB.
-  showRoads: false,
 };
 
 function readStoredMapViewPrefs() {
@@ -2674,7 +2672,6 @@ function MapLibreFlatMapView({
   showShips,
   showAircraft = true,
   showGroundContacts = true,
-  showRoads = false,
   roadsTerrain = null,
   language = 'it',
   spawnPlacementActive,
@@ -2748,7 +2745,7 @@ function MapLibreFlatMapView({
     if (!showGroundContacts || placementActive) setSelectedGroundUnit(null);
   }, [showGroundContacts, placementActive]);
   // In-game road network of the theater, under every other layer.
-  useRoadsLayer(mapInstance, showRoads, roadsTerrain);
+  useRoadsLayer(mapInstance, true, roadsTerrain);
   const mapReadyNotifiedRef = useRef(false);
   const onMapReadyRef = useRef(onMapReady);
   onMapReadyRef.current = onMapReady;
@@ -7773,7 +7770,6 @@ export default function FrontlineMap({ language = 'en', tacticalMapId, airportsD
                       showShips={filters.showShips}
                       showAircraft={filters.showAircraft}
                       showGroundContacts={filters.showGroundContacts}
-                      showRoads={filters.showRoads}
                       roadsTerrain={ROADS_TERRAIN_BY_SLUG[tacticalMap?.slug] || null}
                       language={language}
                       spawnPlacementActive={Boolean(spawnMode)}

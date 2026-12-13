@@ -1,4 +1,4 @@
-import { Binoculars, Blend, Forklift, Plane, Radar, Route, Satellite, Ship } from 'lucide-react';
+import { Binoculars, Blend, Forklift, Plane, Radar, Satellite, Ship } from 'lucide-react';
 import './MapFilterBar.css';
 
 const FILTER_ITEMS = [
@@ -11,8 +11,6 @@ const FILTER_ITEMS = [
   { key: 'showGroundContacts', icon: Binoculars, label: 'RED ground units and convoys', title: 'RED ground: DFOW spotted units · convoys' },
   // SAM sites located by ELINT: ground tracks and MEZ rings (HidcMapElintLabels).
   { key: 'showSams', icon: Radar, label: 'SAM', title: 'SAM (ELINT)' },
-  // In-game road network (useRoadsLayer).
-  { key: 'showRoads', icon: Route, label: 'Roads', title: 'Roads' },
 ];
 
 export default function MapFilterBar({
