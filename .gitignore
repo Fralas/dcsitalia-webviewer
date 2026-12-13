@@ -28,6 +28,13 @@ desktop.ini
 *.code-workspace
 *.swp
 *.swo
+
+# Claude Code local config (preview launch, local settings)
+.claude/launch.json
+.claude/settings.local.json
+
+# Local test data generator (writes to csvexample/searchbar-test)
+scripts/generate-test-warehouses.mjs
 *~
 
 # Caches / coverage
