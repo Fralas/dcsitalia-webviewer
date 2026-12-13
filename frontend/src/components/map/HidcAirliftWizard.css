@@ -267,6 +267,18 @@
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 12px;
   background: #0b0b0b;
+  transition: height 220ms ease;
+}
+
+/* Once cargo is loaded the room goes to the chosen cargo list below. */
+.hidc-alw-preview.is-compact {
+  height: clamp(130px, 20dvh, 190px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hidc-alw-preview {
+    transition: none;
+  }
 }
 
 .hidc-alw-preview__map {
@@ -294,6 +306,10 @@
   flex-direction: column;
   gap: 8px;
   min-height: 0;
+}
+
+.hidc-alw-preview.is-compact ~ .hidc-alw-chosen {
+  min-height: 120px;
 }
 
 .hidc-alw-chosen__head {
@@ -350,6 +366,76 @@
 .hidc-alw-chosen li button:hover {
   background: rgba(255, 255, 255, 0.06);
   color: var(--lidc-ink);
+}
+
+/* load against the aircraft limits */
+.hidc-alw-load {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.hidc-alw-load .hidc-alw-note {
+  margin: 0;
+}
+
+.hidc-alw-meter {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.hidc-alw-meter__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.hidc-alw-meter__value {
+  color: var(--lidc-body);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.hidc-alw-meter__value em {
+  color: var(--lidc-mute);
+  font-style: normal;
+  font-weight: 500;
+}
+
+.hidc-alw-meter__track {
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--lidc-pill);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.hidc-alw-meter__track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--lidc-body);
+  transition: width 160ms ease;
+}
+
+.hidc-alw-meter.is-near .hidc-alw-meter__track span {
+  background: var(--lidc-accent-gold);
+}
+
+.hidc-alw-meter.is-over .hidc-alw-meter__track span {
+  background: #f87171;
+}
+
+.hidc-alw-meter.is-over .hidc-alw-meter__value {
+  color: #f87171;
+}
+
+.hidc-alw-stock__spec {
+  color: var(--lidc-mute);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
 }
 
 /* footer */

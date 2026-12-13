@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown, Loader2, Lock, Minus, Plus, Search, X } from 'lucide-react';
-import { getAirport, orderHidcAirlift } from '../../services/api';
+import { getAirport, getHidcAirliftCargoSpecs, orderHidcAirlift } from '../../services/api';
 import { t } from '../../utils/locale';
 import HidcRoutePreview from './HidcRoutePreview';
 import '../LidcAirportWizard.css';
@@ -45,6 +45,47 @@ function distanceNm(a, b) {
   const dLon = rad(b.lon - a.lon);
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) ** 2;
   return (2 * 6371 * Math.asin(Math.sqrt(h))) / 1.852;
+}
+
+// Weight / volume table (backend config/weaponCargo.json), fetched once per page load.
+let cargoSpecsPromise = null;
+function loadCargoSpecs() {
+  if (!cargoSpecsPromise) {
+    cargoSpecsPromise = getHidcAirliftCargoSpecs()
+      .then((res) => (res && typeof res.items === 'object' ? res.items : {}))
+      .catch(() => {
+        cargoSpecsPromise = null;
+        return {};
+      });
+  }
+  return cargoSpecsPromise;
+}
+
+const EPS = 1e-6;
+const fmtDec = (n, digits = 1) => (Number(n) || 0).toLocaleString('it-IT', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+
+/** Load bar: value against the aircraft limit (no bar when the aircraft has no limit). */
+function LoadMeter({ label, value, max, unit, digits = 0 }) {
+  const limited = max > 0;
+  const ratio = limited ? value / max : 0;
+  const tone = ratio > 1 + EPS ? 'is-over' : ratio >= 0.9 ? 'is-near' : '';
+  return (
+    <div className={`hidc-alw-meter ${tone}`}>
+      <div className="hidc-alw-meter__head">
+        <span className="hidc-alw-label">{label}</span>
+        <span className="hidc-alw-meter__value">
+          {fmtDec(value, digits)}
+          {limited ? ` / ${fmtDec(max, digits)}` : ''} {unit}
+          {!limited && <em> · {t('map.rightPanel.ops.airlift.noLimit')}</em>}
+        </span>
+      </div>
+      {limited && (
+        <div className="hidc-alw-meter__track" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={Math.round(value * 10) / 10}>
+          <span style={{ width: `${Math.min(100, ratio * 100)}%` }} />
+        </div>
+      )}
+    </div>
+  );
 }
 
 function formatDuration(minutes) {
@@ -120,6 +161,13 @@ export default function HidcAirliftWizard({ airlift, onClose, onOrdered }) {
   const [cargo, setCargo] = useState({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [specs, setSpecs] = useState({});
+
+  useEffect(() => {
+    let cancelled = false;
+    loadCargoSpecs().then((items) => { if (!cancelled) setSpecs(items); });
+    return () => { cancelled = true; };
+  }, []);
 
   const rules = aircraftList.find((entry) => entry.key === aircraft) || null;
   const airports = useMemo(() => (airlift?.airports || [])
@@ -178,7 +226,45 @@ export default function HidcAirliftWizard({ airlift, onClose, onOrdered }) {
   const stockById = useMemo(() => new Map((stock || []).map((row) => [row.id, row.qty])), [stock]);
   const selected = Object.entries(cargo).map(([id, qty]) => ({ id, qty }));
   const units = selected.reduce((sum, row) => sum + row.qty, 0);
-  const cost = rules ? rules.baseCost + Math.ceil(units * (airlift?.rules?.costPerUnit || 0)) : 0;
+  const maxKg = Number(rules?.maxKg) || 0;
+  const maxM3 = Number(rules?.maxM3) || 0;
+  const load = selected.reduce((acc, row) => {
+    const spec = specs[row.id];
+    if (!spec) acc.unknown += 1;
+    acc.kg += (Number(spec?.kg) || 0) * row.qty;
+    acc.m3 += (Number(spec?.m3) || 0) * row.qty;
+    return acc;
+  }, { kg: 0, m3: 0, unknown: 0 });
+  const overWeight = maxKg > 0 && load.kg > maxKg + EPS;
+  const overVolume = maxM3 > 0 && load.m3 > maxM3 + EPS;
+  // A limit is used up once less than 1% of it is left, or not even the smallest item of the warehouse fits: from
+  // then on nothing else can be loaded (items without volume / weight data included), only what is already loaded.
+  const FULL_SHARE = 0.01;
+  const smallest = useMemo(() => (stock || []).reduce((acc, row) => {
+    const spec = specs[row.id];
+    if (Number(spec?.kg) > 0) acc.kg = Math.min(acc.kg, spec.kg);
+    if (Number(spec?.m3) > 0) acc.m3 = Math.min(acc.m3, spec.m3);
+    return acc;
+  }, { kg: Infinity, m3: Infinity }), [stock, specs]);
+  const weightFull = maxKg > 0 && maxKg - load.kg < Math.max(Math.min(smallest.kg, maxKg), maxKg * FULL_SHARE) - EPS;
+  const volumeFull = maxM3 > 0 && maxM3 - load.m3 < Math.max(Math.min(smallest.m3, maxM3), maxM3 * FULL_SHARE) - EPS;
+  const limitFull = weightFull || volumeFull;
+  // Most of one item that still fits next to the rest of the load (stock first, then weight / hold volume).
+  const fitFor = (id) => {
+    const have = stockById.get(id) || 0;
+    const spec = specs[id];
+    const current = cargo[id] || 0;
+    if (limitFull) return Math.min(have, current);
+    let fit = have;
+    if (maxKg > 0 && Number(spec?.kg) > 0) {
+      fit = Math.min(fit, Math.floor((maxKg - (load.kg - spec.kg * current)) / spec.kg + EPS));
+    }
+    if (maxM3 > 0 && Number(spec?.m3) > 0) {
+      fit = Math.min(fit, Math.floor((maxM3 - (load.m3 - spec.m3 * current)) / spec.m3 + EPS));
+    }
+    return Math.max(0, fit);
+  };
+  const cost =rules ? rules.baseCost + Math.ceil(units * (airlift?.rules?.costPerUnit || 0)) : 0;
   const bluePoints = Number.isFinite(Number(airlift?.bluePoints)) ? Number(airlift.bluePoints) : null;
   const affordable = bluePoints == null || bluePoints >= cost;
   const nm = distanceNm(from?.coordinates, to?.coordinates);
@@ -189,14 +275,20 @@ export default function HidcAirliftWizard({ airlift, onClose, onOrdered }) {
       ? t('map.rightPanel.ops.airlift.needRoute')
       : units === 0
         ? t('map.rightPanel.ops.airlift.needCargo')
-        : !affordable
+        : overWeight
+          ? t('map.rightPanel.ops.airlift.overWeight')
+          : overVolume
+            ? t('map.rightPanel.ops.airlift.overVolume')
+            : !affordable
           ? t('map.rightPanel.ops.airlift.needPoints')
           : '';
   const canSubmit = !missing && !busy;
   const cartOpen = Boolean(fromId);
 
   const setQty = (id, value) => {
-    const max = stockById.get(id) || 0;
+    // Never more than the stock nor than what still fits (a load already over the limit, e.g. after switching
+    // aircraft, can still be reduced).
+    const max = Math.max(fitFor(id), Math.min(cargo[id] || 0, Math.floor(Number(value) || 0)));
     const qty = Math.max(0, Math.min(max, Math.floor(Number(value) || 0)));
     setCargo((prev) => {
       const next = { ...prev };
@@ -269,7 +361,8 @@ export default function HidcAirliftWizard({ airlift, onClose, onOrdered }) {
               />
             </div>
 
-            <div className="hidc-alw-preview">
+            {/* Full size while picking the route, compact once there is cargo to list. */}
+            <div className={`hidc-alw-preview${selected.length > 0 ? ' is-compact' : ''}`}>
               <HidcRoutePreview airports={airports} from={from} to={to} />
               <span className="hidc-alw-preview__info">
                 {nm != null
@@ -298,6 +391,11 @@ export default function HidcAirliftWizard({ airlift, onClose, onOrdered }) {
                   ))}
                 </ul>
               )}
+            </div>
+
+            <div className="hidc-alw-load">
+              <LoadMeter label={t('map.rightPanel.ops.airlift.loadWeight')} value={load.kg} max={maxKg} unit="kg" />
+              <LoadMeter label={t('map.rightPanel.ops.airlift.loadVolume')} value={load.m3} max={maxM3} unit="m³" digits={1} />
             </div>
           </div>
 
@@ -352,24 +450,36 @@ export default function HidcAirliftWizard({ airlift, onClose, onOrdered }) {
                 <ul className="hidc-alw-stock">
                   {visibleStock.map((row) => {
                     const qty = cargo[row.id] || 0;
+                    const fit = fitFor(row.id);
+                    const spec = specs[row.id];
                     return (
                       <li key={row.id} className={qty > 0 ? 'is-selected' : ''} title={row.id}>
                         <div className="hidc-alw-stock__info">
                           <strong>{itemName(row.id)}</strong>
                           <span>
                             {t('map.rightPanel.ops.airlift.available', { count: fmt(row.qty) })}
-                            {qty < row.qty && (
+                            {fit < row.qty && (
+                              <>{' · '}{t('map.rightPanel.ops.airlift.fitsMax', { count: fmt(fit) })}</>
+                            )}
+                            {qty < fit && (
                               <>
                                 {' · '}
-                                <button type="button" onClick={() => setQty(row.id, row.qty)}>{t('map.rightPanel.ops.airlift.takeAll')}</button>
+                                <button type="button" onClick={() => setQty(row.id, fit)}>{t('map.rightPanel.ops.airlift.takeAll')}</button>
                               </>
                             )}
                           </span>
+                          {spec && (
+                            <span className="hidc-alw-stock__spec">
+                              {Number(spec.m3) > 0
+                                ? t('map.rightPanel.ops.airlift.itemSpec', { kg: fmtDec(spec.kg, spec.kg < 1 ? 2 : spec.kg < 10 ? 1 : 0), m3: fmtDec(spec.m3, spec.m3 < 0.1 ? 3 : 2) })
+                                : t('map.rightPanel.ops.airlift.itemSpecNoVolume', { kg: fmtDec(spec.kg, spec.kg < 1 ? 2 : spec.kg < 10 ? 1 : 0) })}
+                            </span>
+                          )}
                         </div>
                         <div className="hidc-alw-qty">
                           <button type="button" onClick={() => setQty(row.id, qty - 1)} disabled={qty <= 0} aria-label="-1"><Minus size={12} /></button>
-                          <input type="number" min={0} max={row.qty} value={qty || ''} placeholder="0" onChange={(event) => setQty(row.id, event.target.value)} aria-label={itemName(row.id)} />
-                          <button type="button" onClick={() => setQty(row.id, qty + 1)} disabled={qty >= row.qty} aria-label="+1"><Plus size={12} /></button>
+                          <input type="number" min={0} max={Math.max(fit, qty)} value={qty || ''} placeholder="0" onChange={(event) => setQty(row.id, event.target.value)} aria-label={itemName(row.id)} />
+                          <button type="button" onClick={() => setQty(row.id, qty + 1)} disabled={qty >= fit} aria-label="+1"><Plus size={12} /></button>
                         </div>
                       </li>
                     );
