@@ -3,6 +3,7 @@ import { BookOpen, ChevronDown, Crosshair, Factory, MapPin, Plane, Search, Targe
 import * as api from '../../services/api';
 import { t } from '../../utils/locale';
 import { getCoords } from '../../utils/mapGeo';
+import { isHiddenWeapon, weaponCategory, weaponDisplayName, weaponSearchNames } from '../../utils/weaponNames';
 import { missionTitle } from './HidcMissionRows';
 import './MapSearchBar.css';
 
@@ -47,15 +48,6 @@ function localize(value, language) {
   if (!value) return '';
   if (typeof value === 'string') return value;
   return value[language] || value.it || value.en || '';
-}
-
-/** weapons.missiles.AIM_120C -> AIM_120C */
-function weaponName(item) {
-  return String(item || '').replace(/^weapons\.[a-z_]+\./i, '');
-}
-
-function weaponCategory(item) {
-  return String(item || '').match(/^weapons\.([a-z_]+)\./i)?.[1] || '';
 }
 
 function airportName(airport) {
@@ -128,19 +120,25 @@ export default function MapSearchBar({
   }, [open]);
 
   // Munitions: weapon -> airports holding it, from the airport stock already loaded for the map.
+  // Grouped by display name: DCS ids of the same weapon (AIM_9 / AIM-9M) make one row, stock summed per base.
   const weaponIndex = useMemo(() => {
-    const byItem = new Map();
+    const byName = new Map();
     airports.forEach((airport) => {
       (airport?.data?.weapons || []).forEach((entry) => {
         const quantity = Number(entry?.quantity) || 0;
-        if (!entry?.item || quantity <= 0) return;
-        const row = byItem.get(entry.item) || { item: entry.item, name: weaponName(entry.item), airports: [] };
-        row.airports.push({ airport, quantity });
-        byItem.set(entry.item, row);
+        if (!entry?.item || quantity <= 0 || isHiddenWeapon(entry.item)) return;
+        const name = weaponDisplayName(entry.item);
+        const row = byName.get(name) || { item: name, name, category: weaponCategory(entry.item), searchNames: new Set(), stock: new Map() };
+        weaponSearchNames(entry.item).forEach((alias) => row.searchNames.add(alias));
+        row.stock.set(airport.id, { airport, quantity: (row.stock.get(airport.id)?.quantity || 0) + quantity });
+        byName.set(name, row);
       });
     });
-    byItem.forEach((row) => row.airports.sort((a, b) => b.quantity - a.quantity));
-    return [...byItem.values()];
+    return [...byName.values()].map(({ stock, searchNames, ...row }) => ({
+      ...row,
+      searchNames: [...searchNames],
+      airports: [...stock.values()].sort((a, b) => b.quantity - a.quantity),
+    }));
   }, [airports]);
 
   const groups = useMemo(() => {
@@ -169,7 +167,7 @@ export default function MapSearchBar({
       label: row.name,
       meta: t(row.airports.length === 1 ? 'map.search.weaponBase' : 'map.search.weaponBases', { count: row.airports.length }),
       weapon: row,
-      score: bestScore([row.name, `${weaponCategory(row.item)} ${row.name}`], q),
+      score: bestScore([row.name, `${row.category} ${row.name}`, ...row.searchNames], q),
     })));
 
     const wikiRows = ranked((wikiPages || []).map((page) => {
