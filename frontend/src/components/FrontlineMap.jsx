@@ -26,6 +26,7 @@ import tankIcon from '../assets/tank-icon.svg';
 import socketService from '../services/socket';
 import useAircraftTracksLayer from './map/useAircraftTracksLayer';
 import useGroundContactsLayer from './map/useGroundContactsLayer';
+import useRoadsLayer from './map/useRoadsLayer';
 import HidcGroundContactPopup from './map/HidcGroundContactPopup';
 import GciTools from './map/GciTools';
 import SantaSleigh from './map/SantaSleigh';
@@ -148,6 +149,8 @@ const DEFAULT_MAP_FILTERS = {
   showAircraft: true,
   showGroundContacts: true,
   showSams: true,
+  // In-game road network (useRoadsLayer): off by default, the files are a few MB.
+  showRoads: false,
 };
 
 function readStoredMapViewPrefs() {
@@ -615,6 +618,8 @@ const MAP_ZOOM_AIRPORT_MAX = 16;
 // (a few tens of meters apart). Esri imagery has real tiles up to z18 over the whole theatre (z19 is a
 // "no data" placeholder in the countryside), so the satellite source stops at z18 too.
 const MAP_ZOOM_GROUND_MAX = 18;
+// Map slug -> road network files under /geo (<terrain>-roads.json, <terrain>-tracks.json).
+const ROADS_TERRAIN_BY_SLUG = { syria: 'syria' };
 const MAP_ZOOM_SPAWN_MAX = MAP_ZOOM_AIRPORT_MAX;
 const MAP_ICON_PP_SIZE = 26;
 const MAP_ICON_PP_FRAME = 36;
@@ -2669,6 +2674,8 @@ function MapLibreFlatMapView({
   showShips,
   showAircraft = true,
   showGroundContacts = true,
+  showRoads = false,
+  roadsTerrain = null,
   language = 'it',
   spawnPlacementActive,
   onSpawnPlace,
@@ -2740,6 +2747,8 @@ function MapLibreFlatMapView({
   useEffect(() => {
     if (!showGroundContacts || placementActive) setSelectedGroundUnit(null);
   }, [showGroundContacts, placementActive]);
+  // In-game road network of the theater, under every other layer.
+  useRoadsLayer(mapInstance, showRoads, roadsTerrain);
   const mapReadyNotifiedRef = useRef(false);
   const onMapReadyRef = useRef(onMapReady);
   onMapReadyRef.current = onMapReady;
@@ -7764,6 +7773,8 @@ export default function FrontlineMap({ language = 'en', tacticalMapId, airportsD
                       showShips={filters.showShips}
                       showAircraft={filters.showAircraft}
                       showGroundContacts={filters.showGroundContacts}
+                      showRoads={filters.showRoads}
+                      roadsTerrain={ROADS_TERRAIN_BY_SLUG[tacticalMap?.slug] || null}
                       language={language}
                       spawnPlacementActive={Boolean(spawnMode)}
                       onSpawnPlace={handleSpawnPlace}
