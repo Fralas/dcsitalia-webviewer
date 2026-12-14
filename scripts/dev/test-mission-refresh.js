@@ -1,4 +1,4 @@
-import * as combatMissionDispatch from './backend/src/services/combatMissionDispatch.js';
+import * as combatMissionDispatch from '../../backend/src/services/combatMissionDispatch.js';
 
 console.log('🧪 Testing intelligent mission refresh...\n');
 

@@ -1,8 +1,8 @@
-import djogoImg from '../../3D/LIDC/eeggs/djogoimmagine.png';
-import abdulRahmanImg from '../../img/characters/AbdulRahman.png';
-import faisalNoorImg from '../../img/characters/FaisalNoor.png';
-import faridKhanImg from '../../img/characters/FaridKhan.png';
-import omarHakimiImg from '../../img/characters/OmarHakimi.png';
+import djogoImg from '../assets/3D/LIDC/eeggs/djogoimmagine.png';
+import abdulRahmanImg from '../assets/img/characters/AbdulRahman.png';
+import faisalNoorImg from '../assets/img/characters/FaisalNoor.png';
+import faridKhanImg from '../assets/img/characters/FaridKhan.png';
+import omarHakimiImg from '../assets/img/characters/OmarHakimi.png';
 
 function assetUrl(module) {
   if (typeof module === 'string') return module;

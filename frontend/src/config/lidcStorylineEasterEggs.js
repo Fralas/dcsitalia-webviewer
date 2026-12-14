@@ -1,10 +1,10 @@
-import adlerkopfModelUrl from '../../3D/LIDC/eeggs/adlerkopf_eagle_head.glb';
-import battleFoxModelUrl from '../../3D/LIDC/eeggs/battle_fox.glb';
-import fancyPictureFrameModelUrl from '../../3D/LIDC/eeggs/fancy_picture_frame.glb';
-import djogoImmagineTextureUrl from '../../3D/LIDC/eeggs/djogoimmagine.png';
-import pioneerDjConsoleModelUrl from '../../3D/LIDC/eeggs/pioneer_dj_console.glb';
-import ratModelUrl from '../../3D/LIDC/eeggs/rat.glb';
-import snowyOwlModelUrl from '../../3D/LIDC/eeggs/snowy_owl.glb';
+import adlerkopfModelUrl from '../assets/3D/LIDC/eeggs/adlerkopf_eagle_head.glb';
+import battleFoxModelUrl from '../assets/3D/LIDC/eeggs/battle_fox.glb';
+import fancyPictureFrameModelUrl from '../assets/3D/LIDC/eeggs/fancy_picture_frame.glb';
+import djogoImmagineTextureUrl from '../assets/3D/LIDC/eeggs/djogoimmagine.png';
+import pioneerDjConsoleModelUrl from '../assets/3D/LIDC/eeggs/pioneer_dj_console.glb';
+import ratModelUrl from '../assets/3D/LIDC/eeggs/rat.glb';
+import snowyOwlModelUrl from '../assets/3D/LIDC/eeggs/snowy_owl.glb';
 
 export const EASTER_EGG_KINDS = Object.freeze({
   GLTF: 'gltf',

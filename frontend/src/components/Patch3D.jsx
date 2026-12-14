@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import velcroTextureImg from '../../img/velcrotexture.jpg';
+import velcroTextureImg from '../assets/img/velcrotexture.jpg';
 
 const PATCH_SLICE_Z = [-5, -3, -1, 1, 3, 5];
 const PATCH_FACE_Z = 6;

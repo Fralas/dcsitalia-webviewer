@@ -181,7 +181,7 @@
   border: 1px solid var(--profile-border);
   background:
     linear-gradient(180deg, rgba(15, 15, 15, 0.78), rgba(15, 15, 15, 0.88)),
-    url('../../img/velcrotexture.jpg') center / 160px repeat;
+    url('../assets/img/velcrotexture.jpg') center / 160px repeat;
 }
 
 .profile__patch {

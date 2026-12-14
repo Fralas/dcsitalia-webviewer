@@ -3,7 +3,7 @@ import { Target, Plane, AlertTriangle, CheckCircle, XCircle, LogIn, ChevronDown,
 import * as api from '../services/api';
 import { useUser } from '../contexts/UserContext';
 import socketService from '../services/socket';
-import discordLogo from '../../img/discord_logo.png';
+import discordLogo from '../assets/img/discord_logo.png';
 
 /**
  * Get priority badge color and label

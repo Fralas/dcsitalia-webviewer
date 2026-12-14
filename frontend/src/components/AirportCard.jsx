@@ -11,7 +11,7 @@ import { t, formatElapsedTime, formatRemainingTime, getStatusLabel } from '../ut
 import { useUser } from '../contexts/UserContext';
 import InlineError from './InlineError';
 import { buildIsoContainerPlan, formatIsoUnits } from '../utils/isoLoad';
-import discordLogo from '../../img/discord_logo.png';
+import discordLogo from '../assets/img/discord_logo.png';
 
 /**
  * Get weapon display name (remove prefix)

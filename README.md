@@ -20,12 +20,12 @@ A real-time, web-based logistics dashboard for DCS World servers. Monitor wareho
 - Automatic mission generation when critical items are low
 - Mission dispatch workflow with multi-user support
 - Admin-protected controls with session-based authentication
-- Historical data tracking stored in JSON files
+- Historical data tracking stored in SQLite
 - WebSocket-based live synchronization across clients
 - CSV files are treated as read-only input
 
 ## Architecture
-- **Backend:** Node.js + Express + Socket.io with JSON file storage
+- **Backend:** Node.js + Express + Socket.io with SQLite storage
 - **Frontend:** React (Vite) + Tailwind CSS
 - **Real-time:** WebSocket events for instant updates across connected clients
 - **Storage:** SQLite (`data/app.sqlite`) for mutable app state, sessions, CSV/lua caches, and combat missions. DCS export JSON files remain the simulator bridge. On first load, leftover app JSON is imported then moved to `data/legacy-json/`. Backup with `npm run data:backup`. Requires Node 22.13+ (`node:sqlite` is still experimental).
@@ -33,20 +33,31 @@ A real-time, web-based logistics dashboard for DCS World servers. Monitor wareho
 ## Repository Layout
 ```
 dcsitalia-webviewer/
-├── backend/                 # Express API, WebSocket server, configuration
+├── backend/
+│   ├── public/
+│   │   ├── charts/          # Airport charts served at /charts
+│   │   └── sfx/             # Sound effects served at /sfx
 │   └── src/
-│       ├── config/          # Airport and mission rule configuration
-│       ├── services/        # CSV parser, historical data, mission generator
+│       ├── config/          # Airports, mission rules, feature access
+│       ├── db/              # SQLite client, JSON store, backup/restore
+│       ├── middleware/      # Auth and error handling
+│       ├── scripts/         # Admin password hashing
+│       ├── services/        # CSV parser, campaigns, missions, Discord, ATC
 │       └── server.js        # App entry point
-├── frontend/                # React application
+├── frontend/                # React application (Vite)
+│   ├── public/              # Static files (favicon, GeoJSON)
 │   └── src/
-│       ├── components/      # Dashboard, AirportCard, MissionDispatch
-│       └── services/        # API client, WebSocket client
-├── data/historical/         # JSON history snapshots and missions
-├── csvexample/              # Sample CSV inputs for reference
+│       ├── assets/          # Images (img/) and 3D models (3D/)
+│       ├── components/      # Pages and UI, grouped by area (atc, map, landing, profile)
+│       ├── config/          # Frontend configuration and static data
+│       ├── services/        # API client, WebSocket client
+│       └── utils/
+├── csvexample/              # Sample CSV/Lua inputs (default source for Lua zone sync)
+├── data/                    # Runtime data, not versioned (app.sqlite, backups, legacy-json)
+├── docs/                    # User guides and reference material (ENAV strip PDFs)
+├── scripts/                 # Dev tooling (dev-backend, wait-for-port, SQL, dev/ test scripts)
 ├── DEPLOYMENT.md            # Production hardening and hosting guide
-├── TEST_COMMANDS.md         # Useful local testing commands
-└── start.sh                 # Example startup script
+└── start.bat / start.sh     # Startup scripts (Windows / Unix)
 ```
 
 ## Requirements
@@ -65,7 +76,7 @@ dcsitalia-webviewer/
    npm install
    cd ..
    ```
-3. **Provide CSV data** by copying your DCS exports into the project root (see naming rules below). You can start with the examples in `csvexample/` while exploring the UI.
+3. **Provide CSV data** by copying your DCS exports into the CSV directory (see naming rules below). You can start with the examples in `csvexample/` while exploring the UI.
 4. **Configure environment variables** (see [Configuration](#configuration)).
 5. **Run the app with hot reload**
    ```bash
@@ -83,25 +94,12 @@ npm start
 ## Configuration
 
 ### Environment Variables
-Create `.env` files in both `backend/` and `frontend/`.
+The backend reads only `backend/.env`; the frontend reads `frontend/.env`. Copy the examples and fill them in:
 
-**backend/.env**
-```bash
-PORT=3001
-NODE_ENV=development
-JWT_SECRET=change-me
-ADMIN_PASSWORD=change-me
-FRONTEND_URL=http://localhost:3000
-SESSION_TIMEOUT=24h
-RATE_LIMIT_WINDOW_MS=900000
-RATE_LIMIT_MAX_REQUESTS=100
-```
+- `backend/.env.example` → `backend/.env` (secrets, Discord, DCORE/DBRIDGE export paths, CSV directory)
+- `frontend/.env.example` → `frontend/.env` (`VITE_API_URL`, `VITE_SOCKET_URL`, map engine, Discord invite)
 
-**frontend/.env**
-```bash
-VITE_API_URL=http://localhost:3001/api
-VITE_WS_URL=http://localhost:3001
-```
+Generate the admin password hash with `npm run security:hash-password`.
 
 ### Airport Setup
 Configure airports in `backend/src/config/airports.config.js`:
@@ -127,7 +125,7 @@ Tune mission logic in `backend/src/config/rules.config.js`:
 - Liquid fuel thresholds
 
 ## Data & CSV Files
-- Place CSV files in the project root using the format:
+- Place CSV files in the directory set by `CSV_DIR` in `backend/.env` (default: project root) using the format:
   - `{AirportName}_weapons.csv`
   - `{AirportName}_liquids.csv`
   - `{AirportName}_aircraft.csv` (optional)
@@ -139,7 +137,11 @@ Tune mission logic in `backend/src/config/rules.config.js`:
 - `npm run dev:backend` – backend only (watch mode)
 - `npm run dev:frontend` – frontend dev server
 - `npm run build` – build the frontend bundle
-- `npm start` – run the backend server (serves built frontend if available)
+- `npm start` – run the backend server (serves built frontend if available); run it from the repository root
+- `npm run data:backup` / `npm run data:restore` – SQLite backup and restore
+- `npm run security:hash-password` – generate `ADMIN_PASSWORD_HASH`
+- `npm run check:external` – check that the dev ports 3000/3001 are listening
+- `node scripts/dev/test-lua-sync.js`, `node scripts/dev/test-mission-refresh.js` – manual checks of Lua sync and mission refresh
 
 ## Production Deployment
 Follow the hardening checklist and hosting instructions in [DEPLOYMENT.md](DEPLOYMENT.md). Key steps include setting secure secrets, enabling HTTPS, and running the backend behind a reverse proxy or process manager.

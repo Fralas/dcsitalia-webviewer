@@ -5269,7 +5269,7 @@ function getChartDirectoryName(airportId) {
 app.get('/api/airports/:id/charts', (req, res) => {
   const airportId = req.params.id;
   const chartDirName = getChartDirectoryName(airportId);
-  const chartsDir = path.resolve(__dirname, '../../charts', chartDirName);
+  const chartsDir = path.resolve(__dirname, '../public/charts', chartDirName);
 
   // Check if charts directory exists
   if (!fs.existsSync(chartsDir)) {
@@ -5324,10 +5324,10 @@ app.get('/api/airports/:id/charts', (req, res) => {
 });
 
 // Serve static chart files
-app.use('/charts', express.static(path.resolve(__dirname, '../../charts')));
+app.use('/charts', express.static(path.resolve(__dirname, '../public/charts')));
 
 // Serve ATC / UI sound effects
-app.use('/sfx', express.static(path.resolve(__dirname, '../../sfx')));
+app.use('/sfx', express.static(path.resolve(__dirname, '../public/sfx')));
 
 // ==================== TEST ENDPOINTS ====================
 
