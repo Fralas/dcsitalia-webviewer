@@ -212,6 +212,22 @@ export default function HidcAirliftWizard({ airlift, onClose, onOrdered }) {
     return () => { cancelled = true; };
   }, [fromId]);
 
+  // Arrival warehouse: how many of each item are already there (shown next to the departure stock).
+  const [destStock, setDestStock] = useState(null);
+  useEffect(() => {
+    setDestStock(null);
+    if (!toId) return undefined;
+    let cancelled = false;
+    getAirport(toId)
+      .then((airport) => {
+        if (cancelled) return;
+        setDestStock(new Map((Array.isArray(airport?.data?.weapons) ? airport.data.weapons : [])
+          .map((row) => [String(row.item), Math.max(0, Math.floor(Number(row.quantity) || 0))])));
+      })
+      .catch(() => { if (!cancelled) setDestStock(new Map()); });
+    return () => { cancelled = true; };
+  }, [toId]);
+
   const categories = useMemo(() => {
     const present = new Set((stock || []).map((row) => itemCategory(row.id)));
     return CATEGORY_ORDER.filter((key) => present.has(key));
@@ -473,6 +489,13 @@ export default function HidcAirliftWizard({ airlift, onClose, onOrdered }) {
                               {Number(spec.m3) > 0
                                 ? t('map.rightPanel.ops.airlift.itemSpec', { kg: fmtDec(spec.kg, spec.kg < 1 ? 2 : spec.kg < 10 ? 1 : 0), m3: fmtDec(spec.m3, spec.m3 < 0.1 ? 3 : 2) })
                                 : t('map.rightPanel.ops.airlift.itemSpecNoVolume', { kg: fmtDec(spec.kg, spec.kg < 1 ? 2 : spec.kg < 10 ? 1 : 0) })}
+                            </span>
+                          )}
+                          {to && (
+                            <span className="hidc-alw-stock__dest">
+                              {destStock
+                                ? t('map.rightPanel.ops.airlift.atArrival', { name: to.name, count: fmt(destStock.get(row.id) || 0) })
+                                : t('map.rightPanel.ops.airlift.atArrivalLoading', { name: to.name })}
                             </span>
                           )}
                         </div>

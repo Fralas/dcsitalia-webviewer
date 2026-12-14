@@ -1293,6 +1293,8 @@ export default {
           fitsMax: 'max {{count}} for this load',
           itemSpec: '{{kg}} kg · {{m3}} m³ each',
           itemSpecNoVolume: '{{kg}} kg each',
+          atArrival: 'At {{name}}: {{count}}',
+          atArrivalLoading: 'At {{name}}: …',
           status: {
             queued: 'Queued',
             enroute: 'In flight',

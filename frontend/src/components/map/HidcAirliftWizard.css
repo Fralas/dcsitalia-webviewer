@@ -438,6 +438,15 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Stock already at the arrival airport (gold, like the arrival marker). */
+.hidc-alw-stock__info span.hidc-alw-stock__dest {
+  overflow: hidden;
+  color: var(--lidc-accent-gold);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* footer */
 .hidc-alw-foot {
   display: flex;
