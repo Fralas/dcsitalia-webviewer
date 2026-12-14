@@ -63,6 +63,12 @@ import enLocale from '../locales/en';
 import itLocale from '../locales/it';
 import { useUser } from '../contexts/UserContext';
 import { CARTO_DARK_NOLABELS_TILE_URL } from '../config/cartoBasemap';
+import {
+  DARK_VECTOR_BACKGROUND,
+  DARK_VECTOR_LAYERS,
+  DARK_VECTOR_LAYER_IDS,
+  DARK_VECTOR_SOURCES,
+} from '../config/darkVectorBasemap';
 
 const MAP_ENGINE = String(import.meta.env.VITE_MAP_ENGINE || 'maplibre').trim().toLowerCase();
 const LOGISTICS_ROUTE_TOGGLE_ROLE_ID = '1447684923518484500';
@@ -121,7 +127,7 @@ const BASEMAP_CONFIG = {
   [BASEMAP_MODE_DARK]: {
     leafletUrl: CARTO_DARK_NOLABELS_TILE_URL,
     leafletAttribution: '&copy; OpenStreetMap contributors, &copy; CARTO',
-    maplibreLayerId: 'carto-darkmatter-raster',
+    maplibreLayerId: 'dark-water', // MapLibre dark mode: DARK_VECTOR_LAYERS (Leaflet fallback keeps Carto)
   },
   [BASEMAP_MODE_SATELLITE]: {
     leafletUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
@@ -2801,15 +2807,9 @@ function MapLibreFlatMapView({
   const style = useMemo(() => ({
     version: 8,
     sources: {
-      cartoDarkMatter: {
-        type: 'raster',
-        tiles: [CARTO_DARK_NOLABELS_TILE_URL],
-        tileSize: 256,
-        // Detail stops at z10 (coast, water, towns, main roads only): deeper Carto draws every street and the
-        // buildings, which clash with the DCS road network. Deeper zooms enlarge the z10 tiles (colours untouched).
-        maxzoom: 10,
-        attribution: '&copy; OpenStreetMap contributors, &copy; CARTO',
-      },
+      // Dark mode: vector basemap with water, borders and relief only (real-world streets and buildings would
+      // clash with the DCS road network drawn on top).
+      ...DARK_VECTOR_SOURCES,
       esriSatellite: {
         type: 'raster',
         tiles: [
@@ -2835,17 +2835,10 @@ function MapLibreFlatMapView({
         id: 'background',
         type: 'background',
         paint: {
-          'background-color': '#000000',
+          'background-color': DARK_VECTOR_BACKGROUND,
         },
       },
-      {
-        id: 'carto-darkmatter-raster',
-        type: 'raster',
-        source: 'cartoDarkMatter',
-        layout: {
-          visibility: 'visible',
-        },
-      },
+      ...DARK_VECTOR_LAYERS,
       {
         id: 'esri-satellite-raster',
         type: 'raster',
@@ -5349,9 +5342,9 @@ function MapLibreFlatMapView({
     const applyBasemapVisibility = () => {
       const darkVisible = basemapMode !== BASEMAP_MODE_SATELLITE;
 
-      if (map.getLayer('carto-darkmatter-raster')) {
-        map.setLayoutProperty('carto-darkmatter-raster', 'visibility', darkVisible ? 'visible' : 'none');
-      }
+      DARK_VECTOR_LAYER_IDS.forEach((id) => {
+        if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', darkVisible ? 'visible' : 'none');
+      });
       if (map.getLayer('esri-satellite-raster')) {
         map.setLayoutProperty('esri-satellite-raster', 'visibility', darkVisible ? 'none' : 'visible');
       }
