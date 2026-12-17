@@ -51,6 +51,22 @@ export default function HidcRoutePreview({ airports = [], from = null, to = null
     );
     map.fitBounds(bounds, { padding: points.length === 2 ? 48 : 28, maxZoom: points.length === 1 ? 8 : 9, duration: animate ? 600 : 0 });
   };
+  const fitRef = useRef(fit);
+  fitRef.current = fit;
+
+  // The box changes height (compact once cargo is loaded): resize the canvas and frame the route again.
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(() => {
+      const map = mapRef.current;
+      if (!map) return;
+      map.resize();
+      if (readyRef.current) fitRef.current(map, false);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     if (!containerRef.current) return undefined;
