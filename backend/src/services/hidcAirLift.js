@@ -4,7 +4,8 @@
  *
  *   - CH-47 from level HIDC_AIRLIFT_CH47_MIN_LEVEL (12), airports + heliports/FARPs
  *   - C-130 from level HIDC_AIRLIFT_C130_MIN_LEVEL (80, between EWAR and CRUISE), airports with a runway only
- *   - cost = aircraft base + HIDC_AIRLIFT_COST_PER_UNIT per munition carried; no cap on the load
+ *   - cost = aircraft base + HIDC_AIRLIFT_COST_PER_UNIT per munition carried
+ *   - load cap per aircraft (weight + hold volume, config/weaponCargo.json): C-130 130,000 lb / 170 m3, CH-47 24,000 lb / 42 m3
  *
  * The order goes to DCS through the DBRIDGE queue (type "ai_airlift"): DCORE DBRIDGE_AirLift.lua re-checks stock
  * and points, moves the (simulated) cargo and flies the aircraft. Its state file Export_AirLift.json (read-only here)
@@ -25,6 +26,40 @@ function envFloat(name, fallback) {
   return Number.isFinite(value) && value >= 0 ? value : fallback;
 }
 
+const LB_TO_KG = 0.45359237;
+
+/**
+ * Weight (kg) and volume (m3) of each warehouse item, built from PesiArmiDCS.lua by scripts/build-weapon-cargo.mjs.
+ * Items without m3 (cannon rounds and a few bombs / missiles) count for their weight only.
+ */
+function loadCargoSpecs() {
+  try {
+    const raw = JSON.parse(fs.readFileSync(new URL('../config/weaponCargo.json', import.meta.url), 'utf8'));
+    return raw && typeof raw.items === 'object' ? raw.items : {};
+  } catch (error) {
+    console.error('HIDC airlift: weaponCargo.json not readable, no load limits:', error.message);
+    return {};
+  }
+}
+export const CARGO_SPECS = Object.freeze(loadCargoSpecs());
+
+/** Total weight / volume of a load; `unknown` = items with no weight in the table (counted as 0). */
+export function cargoLoad(items) {
+  let kg = 0;
+  let m3 = 0;
+  const unknown = [];
+  (items || []).forEach(({ id, qty }) => {
+    const spec = CARGO_SPECS[id];
+    if (!spec) {
+      unknown.push(id);
+      return;
+    }
+    kg += (Number(spec.kg) || 0) * qty;
+    m3 += (Number(spec.m3) || 0) * qty;
+  });
+  return { kg, m3, unknown };
+}
+
 export const AIRLIFT_AIRCRAFT = Object.freeze({
   CH47: Object.freeze({
     key: 'CH47',
@@ -34,6 +69,10 @@ export const AIRLIFT_AIRCRAFT = Object.freeze({
     runwayOnly: false,
     // Cruise speed of the AI (DCORE DBRIDGE_Config.lua airlift.aircraft.CH47.speed_kmh): route time estimate on the site.
     speedKmh: 250,
+    // Load cap: 24,000 lb (10,886 kg), CH-47F max payload.
+    maxKg: Math.round(envFloat('HIDC_AIRLIFT_CH47_MAX_LBS', 24000) * LB_TO_KG),
+    // Cabin of the CH-47F: ~9.3 x 2.29 x 1.98 m (30.5 x 7.5 x 6.5 ft) = ~42 m3.
+    maxM3: envFloat('HIDC_AIRLIFT_CH47_MAX_M3', 42),
   }),
   C130: Object.freeze({
     key: 'C130',
@@ -42,6 +81,10 @@ export const AIRLIFT_AIRCRAFT = Object.freeze({
     baseCost: envInt('HIDC_AIRLIFT_C130_BASE_COST', 120),
     runwayOnly: true,
     speedKmh: 500,
+    // Load cap: 130,000 lb (58,967 kg).
+    maxKg: Math.round(envFloat('HIDC_AIRLIFT_C130_MAX_LBS', 130000) * LB_TO_KG),
+    // Usable hold of the C-130J-30: ~6,022 cu ft (16.9 x 3.12 x 2.74 m floor + ramp) = ~170 m3.
+    maxM3: envFloat('HIDC_AIRLIFT_C130_MAX_M3', 170),
   }),
 });
 
@@ -156,6 +199,14 @@ export function createHidcAirLift(deps) {
       return { id, qty };
     });
     const units = items.reduce((sum, item) => sum + item.qty, 0);
+    const load = cargoLoad(items);
+    const fmt = (n) => Math.round(n).toLocaleString('it-IT');
+    if (aircraft.maxKg > 0 && load.kg > aircraft.maxKg) {
+      throw httpError(`Carico troppo pesante per il ${aircraft.label}: ${fmt(load.kg)}/${fmt(aircraft.maxKg)} kg.`);
+    }
+    if (aircraft.maxM3 > 0 && load.m3 > aircraft.maxM3) {
+      throw httpError(`Il carico non entra nella stiva del ${aircraft.label}: ${load.m3.toFixed(1)}/${aircraft.maxM3} m³.`);
+    }
     const cost = airliftCost(aircraft.key, units);
     const blue = deps.readBluePoints();
     if (Number.isFinite(blue) && blue < cost) throw httpError(`Punti BLUE insufficienti (${blue}/${cost}).`, 409);
@@ -193,6 +244,8 @@ export function createHidcAirLift(deps) {
       toName: to.name,
       items,
       units,
+      weightKg: Math.round(load.kg),
+      volumeM3: Math.round(load.m3 * 10) / 10,
       cost,
       createdAt: now,
     };
@@ -235,6 +288,8 @@ export function createHidcAirLift(deps) {
       toName: entry.toName,
       items: entry.items,
       units: entry.units,
+      weightKg: entry.weightKg ?? null,
+      volumeM3: entry.volumeM3 ?? null,
       cost: entry.cost,
       createdAt: entry.createdAt,
       status,
@@ -372,7 +427,7 @@ export function createHidcAirLift(deps) {
     if (changed) deps.emit('hidc:airlift-updated', { reason: 'dcs' });
   }
 
-  return { order, getPublicState, tick, readDcoreState };
+  return { order, getPublicState, tick, readDcoreState, getCargoSpecs: () => CARGO_SPECS };
 }
 
-export default { createHidcAirLift, airliftCost, AIRLIFT_AIRCRAFT, AIRLIFT_RULES };
+export default { createHidcAirLift, airliftCost, cargoLoad, AIRLIFT_AIRCRAFT, AIRLIFT_RULES };
