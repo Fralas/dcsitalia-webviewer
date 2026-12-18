@@ -1,18 +1,17 @@
-import { Binoculars, Blend, Forklift, Plane, Radar, Satellite, Ship, Truck } from 'lucide-react';
+import { Binoculars, Forklift, Plane, Satellite, Ship, Truck } from 'lucide-react';
 import './MapFilterBar.css';
 
+// ATO and the in-game roads have no button: always shown (ALWAYS_ON_FILTERS in FrontlineMap.jsx).
 const FILTER_ITEMS = [
-  { key: 'showAto', icon: Blend, label: 'ATO', title: 'ATO' },
   // Also drives CSAR and production points (LOGISTICS_FILTER_GROUP in FrontlineMap.jsx).
   { key: 'showLogistics', icon: Forklift, label: 'Logistics, CSAR and Production Points', title: 'Logistics · CSAR · Production Points' },
   { key: 'showShips', icon: Ship, label: 'Ships', title: 'Ships' },
   { key: 'showAircraft', icon: Plane, label: 'Aircraft', title: 'Aircraft' },
-  // RED ground units spotted by DCORE DFOW + RED convoys, always (useGroundContactsLayer).
-  { key: 'showGroundContacts', icon: Binoculars, label: 'RED ground units and convoys', title: 'RED ground: DFOW spotted units · convoys' },
+  // RED ground units spotted by DCORE DFOW, RED convoys and SAM sites located by ELINT (ground tracks, MEZ rings):
+  // ENEMY_GROUND_FILTER_GROUP in FrontlineMap.jsx.
+  { key: 'showGroundContacts', icon: Binoculars, label: 'RED ground units, convoys and SAM', title: 'RED ground: DFOW spotted units · convoys · SAM (ELINT)' },
   // BLUE ground units (useBlueGroundLayer), commandable with the Tactical Commander unlock.
   { key: 'showBlueGround', icon: Truck, label: 'BLUE ground units', title: 'BLUE ground units' },
-  // SAM sites located by ELINT: ground tracks and MEZ rings (HidcMapElintLabels).
-  { key: 'showSams', icon: Radar, label: 'SAM', title: 'SAM (ELINT)' },
 ];
 
 export default function MapFilterBar({

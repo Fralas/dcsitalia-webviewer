@@ -63,12 +63,6 @@ import enLocale from '../locales/en';
 import itLocale from '../locales/it';
 import { useUser } from '../contexts/UserContext';
 import { CARTO_DARK_NOLABELS_TILE_URL } from '../config/cartoBasemap';
-import {
-  DARK_VECTOR_BACKGROUND,
-  DARK_VECTOR_LAYERS,
-  DARK_VECTOR_LAYER_IDS,
-  DARK_VECTOR_SOURCES,
-} from '../config/darkVectorBasemap';
 
 const MAP_ENGINE = String(import.meta.env.VITE_MAP_ENGINE || 'maplibre').trim().toLowerCase();
 const LOGISTICS_ROUTE_TOGGLE_ROLE_ID = '1447684923518484500';
@@ -127,7 +121,7 @@ const BASEMAP_CONFIG = {
   [BASEMAP_MODE_DARK]: {
     leafletUrl: CARTO_DARK_NOLABELS_TILE_URL,
     leafletAttribution: '&copy; OpenStreetMap contributors, &copy; CARTO',
-    maplibreLayerId: 'dark-water', // MapLibre dark mode: DARK_VECTOR_LAYERS (Leaflet fallback keeps Carto)
+    maplibreLayerId: 'carto-darkmatter-raster',
   },
   [BASEMAP_MODE_SATELLITE]: {
     leafletUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
@@ -160,6 +154,10 @@ const DEFAULT_MAP_FILTERS = {
   showSams: true,
 };
 
+// Layers with no button in the filter bar: always shown, whatever older saved prefs say. (The in-game roads have
+// no filter at all: useRoadsLayer is always on.)
+const ALWAYS_ON_FILTERS = ['showAto'];
+
 function readStoredMapViewPrefs() {
   if (typeof window === 'undefined' || !window.localStorage) return null;
   try {
@@ -172,8 +170,11 @@ function readStoredMapViewPrefs() {
   }
 }
 
-// Layers toggled together by the single "Logistics" button of the filter bar.
+// Layers toggled together by one button of the filter bar (the first key is the one the button shows).
 const LOGISTICS_FILTER_GROUP = ['showLogistics', 'showDcsar', 'showProductionPoints'];
+// "Binoculars": RED ground units spotted by DFOW, RED convoys and the SAM sites located by ELINT.
+const ENEMY_GROUND_FILTER_GROUP = ['showGroundContacts', 'showSams'];
+const FILTER_GROUPS = [LOGISTICS_FILTER_GROUP, ENEMY_GROUND_FILTER_GROUP];
 
 function mergeMapFilters(storedFilters) {
   const next = { ...DEFAULT_MAP_FILTERS };
@@ -187,8 +188,9 @@ function mergeMapFilters(storedFilters) {
       next[key] = storedFilters[key];
     }
   });
-  // Older saved prefs could have CSAR / production points set apart: align them with the Logistics button.
-  LOGISTICS_FILTER_GROUP.forEach((key) => { next[key] = next.showLogistics; });
+  // Older saved prefs could have grouped layers set apart (e.g. CSAR, SAM): align them with their button.
+  FILTER_GROUPS.forEach((group) => group.forEach((key) => { next[key] = next[group[0]]; }));
+  ALWAYS_ON_FILTERS.forEach((key) => { next[key] = true; });
   return next;
 }
 
@@ -2807,9 +2809,12 @@ function MapLibreFlatMapView({
   const style = useMemo(() => ({
     version: 8,
     sources: {
-      // Dark mode: vector basemap with water, borders and relief only (real-world streets and buildings would
-      // clash with the DCS road network drawn on top).
-      ...DARK_VECTOR_SOURCES,
+      cartoDarkMatter: {
+        type: 'raster',
+        tiles: [CARTO_DARK_NOLABELS_TILE_URL],
+        tileSize: 256,
+        attribution: '&copy; OpenStreetMap contributors, &copy; CARTO',
+      },
       esriSatellite: {
         type: 'raster',
         tiles: [
@@ -2835,10 +2840,17 @@ function MapLibreFlatMapView({
         id: 'background',
         type: 'background',
         paint: {
-          'background-color': DARK_VECTOR_BACKGROUND,
+          'background-color': '#000000',
         },
       },
-      ...DARK_VECTOR_LAYERS,
+      {
+        id: 'carto-darkmatter-raster',
+        type: 'raster',
+        source: 'cartoDarkMatter',
+        layout: {
+          visibility: 'visible',
+        },
+      },
       {
         id: 'esri-satellite-raster',
         type: 'raster',
@@ -5336,27 +5348,26 @@ function MapLibreFlatMapView({
   }, [placementActive, onPlacementPlace]);
 
   useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
+    const map = mapInstance;
+    if (!map) return undefined;
 
+    // Applied as soon as the basemap layers exist. Not gated on map.isStyleLoaded(): that stays false while any
+    // tile or GeoJSON source is still loading, and waiting for 'load' (already fired) left the old basemap shown.
     const applyBasemapVisibility = () => {
+      if (!map.getLayer('carto-darkmatter-raster') || !map.getLayer('esri-satellite-raster')) return false;
       const darkVisible = basemapMode !== BASEMAP_MODE_SATELLITE;
-
-      DARK_VECTOR_LAYER_IDS.forEach((id) => {
-        if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', darkVisible ? 'visible' : 'none');
-      });
-      if (map.getLayer('esri-satellite-raster')) {
-        map.setLayoutProperty('esri-satellite-raster', 'visibility', darkVisible ? 'none' : 'visible');
-      }
+      map.setLayoutProperty('carto-darkmatter-raster', 'visibility', darkVisible ? 'visible' : 'none');
+      map.setLayoutProperty('esri-satellite-raster', 'visibility', darkVisible ? 'none' : 'visible');
+      return true;
     };
 
-    if (map.isStyleLoaded()) {
-      applyBasemapVisibility();
-      return;
-    }
-
-    map.once('load', applyBasemapVisibility);
-  }, [basemapMode]);
+    if (applyBasemapVisibility()) return undefined;
+    const retry = () => {
+      if (applyBasemapVisibility()) map.off('styledata', retry);
+    };
+    map.on('styledata', retry);
+    return () => map.off('styledata', retry);
+  }, [basemapMode, mapInstance]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -7899,10 +7910,13 @@ export default function FrontlineMap({ language = 'en', tacticalMapId, airportsD
                 basemapMode={basemapMode}
                 basemapModeSatellite={BASEMAP_MODE_SATELLITE}
                 onToggleFilter={(key) => setFilters((current) => {
-                  // One "Logistics" button drives logistics routes, CSAR and production points together.
-                  if (LOGISTICS_FILTER_GROUP.includes(key)) {
-                    const next = !current.showLogistics;
-                    return LOGISTICS_FILTER_GROUP.reduce((acc, groupKey) => ({ ...acc, [groupKey]: next }), current);
+                  if (ALWAYS_ON_FILTERS.includes(key)) return current;
+                  // One button drives a whole group (Logistics: routes, CSAR, production points; Binoculars: RED
+                  // ground units, convoys, SAM sites).
+                  const group = FILTER_GROUPS.find((keys) => keys.includes(key));
+                  if (group) {
+                    const next = !current[group[0]];
+                    return group.reduce((acc, groupKey) => ({ ...acc, [groupKey]: next }), current);
                   }
                   return { ...current, [key]: !current[key] };
                 })}
