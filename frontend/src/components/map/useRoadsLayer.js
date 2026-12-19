@@ -22,43 +22,75 @@ const BEFORE_CANDIDATES = ['hidc-region-borders-fill', 'grid-layer'];
 
 const width = (z1, w1, z2, w2) => ['interpolate', ['exponential', 1.6], ['zoom'], z1, w1, z2, w2];
 
-// Bottom to top.
+// Colour and peak opacity of each layer per basemap. Satellite: bright, saturated lines that read over imagery.
+// Dark (Carto Dark Matter): muted, desaturated tones a few steps above the basemap, so the network stays in the
+// background under the operational layers; amber is kept off the secondary roads (it is the ground-unit selection).
+const PALETTES = {
+  satellite: {
+    'game-roads-track': ['#d6b98c', 0.55],
+    'game-roads-rail-base': ['#1f2937', 0.75],
+    'game-roads-rail-ties': ['#e5e7eb', 0.8],
+    'game-roads-primary': ['#f1f5f9', 0.7],
+    'game-roads-link': ['#fde68a', 0.8],
+    'game-roads-secondary': ['#fde68a', 0.75],
+    'game-roads-motorway-casing': ['#7c2d12', 0.6],
+    'game-roads-motorway': ['#fb923c', 0.85],
+  },
+  dark: {
+    'game-roads-track': ['#857660', 0.95],
+    'game-roads-rail-base': ['#4b5563', 1],
+    'game-roads-rail-ties': ['#9ca3af', 0.95],
+    'game-roads-primary': ['#64748b', 1],
+    'game-roads-link': ['#a3a08f', 1],
+    'game-roads-secondary': ['#a3a08f', 1],
+    'game-roads-motorway-casing': ['#0b0f17', 0.8],
+    'game-roads-motorway': ['#c08552', 0.8],
+  },
+};
+const paletteFor = (theme) => PALETTES[theme] || PALETTES.dark;
+
+// Bottom to top. `opacity(max)` builds the fade-in for the palette's peak opacity.
 const LAYERS = [
   {
     id: 'game-roads-track', source: TRACKS_SOURCE, cls: 'track', minzoom: from(ZOOM.track),
-    paint: { 'line-color': '#d6b98c', 'line-width': width(11, 0.6, 18, 3), 'line-opacity': fadeInPaint(ZOOM.track, 0.55), 'line-dasharray': [3, 2] },
+    opacity: (max) => fadeInPaint(ZOOM.track, max),
+    paint: { 'line-width': width(11, 0.6, 18, 3), 'line-dasharray': [3, 2] },
   },
   {
     id: 'game-roads-rail-base', source: ROADS_SOURCE, cls: 'rail', minzoom: from(ZOOM.rail),
-    paint: { 'line-color': '#1f2937', 'line-width': width(8, 1.2, 18, 5), 'line-opacity': fadeInPaint(ZOOM.rail, 0.75) },
+    opacity: (max) => fadeInPaint(ZOOM.rail, max),
+    paint: { 'line-width': width(8, 1.2, 18, 5) },
   },
   {
     id: 'game-roads-rail-ties', source: ROADS_SOURCE, cls: 'rail', minzoom: from(ZOOM.railTies),
-    paint: { 'line-color': '#e5e7eb', 'line-width': width(10, 0.6, 18, 2.5), 'line-opacity': fadeInPaint(ZOOM.railTies, 0.8), 'line-dasharray': [2, 3] },
+    opacity: (max) => fadeInPaint(ZOOM.railTies, max),
+    paint: { 'line-width': width(10, 0.6, 18, 2.5), 'line-dasharray': [2, 3] },
   },
   {
     id: 'game-roads-primary', source: ROADS_SOURCE, cls: 'primary', minzoom: from(ZOOM.primary),
-    paint: {
-      'line-color': '#f1f5f9',
-      'line-width': width(9, 0.5, 18, 6),
-      'line-opacity': ['interpolate', ['linear'], ['zoom'], from(ZOOM.primary), 0, ZOOM.primary, 0.35, ZOOM.primary + 3, 0.7],
-    },
+    // Half strength at its threshold, full three zoom levels later.
+    opacity: (max) => ['interpolate', ['linear'], ['zoom'], from(ZOOM.primary), 0, ZOOM.primary, max / 2, ZOOM.primary + 3, max],
+    paint: { 'line-width': width(9, 0.5, 18, 6) },
   },
   {
     id: 'game-roads-link', source: ROADS_SOURCE, cls: 'link', minzoom: from(ZOOM.link),
-    paint: { 'line-color': '#fde68a', 'line-width': width(10, 0.8, 18, 6), 'line-opacity': fadeInPaint(ZOOM.link, 0.8) },
+    opacity: (max) => fadeInPaint(ZOOM.link, max),
+    paint: { 'line-width': width(10, 0.8, 18, 6) },
   },
   {
     id: 'game-roads-secondary', source: ROADS_SOURCE, cls: 'secondary', minzoom: from(ZOOM.secondary),
-    paint: { 'line-color': '#fde68a', 'line-width': width(7, 0.6, 18, 8), 'line-opacity': fadeInPaint(ZOOM.secondary, 0.75) },
+    opacity: (max) => fadeInPaint(ZOOM.secondary, max),
+    paint: { 'line-width': width(7, 0.6, 18, 8) },
   },
   {
     id: 'game-roads-motorway-casing', source: ROADS_SOURCE, cls: 'motorway', minzoom: from(ZOOM.motorwayCasing),
-    paint: { 'line-color': '#7c2d12', 'line-width': width(9, 2.4, 18, 14), 'line-opacity': fadeInPaint(ZOOM.motorwayCasing, 0.6) },
+    opacity: (max) => fadeInPaint(ZOOM.motorwayCasing, max),
+    paint: { 'line-width': width(9, 2.4, 18, 14) },
   },
   {
     id: 'game-roads-motorway', source: ROADS_SOURCE, cls: 'motorway', minzoom: from(ZOOM.motorway),
-    paint: { 'line-color': '#fb923c', 'line-width': width(6, 0.8, 18, 10), 'line-opacity': fadeInPaint(ZOOM.motorway, 0.85) },
+    opacity: (max) => fadeInPaint(ZOOM.motorway, max),
+    paint: { 'line-width': width(6, 0.8, 18, 10) },
   },
 ];
 const LAYER_IDS = LAYERS.map((layer) => layer.id);
@@ -92,12 +124,18 @@ async function fetchRoads(url) {
   return decodeRoads(await response.json());
 }
 
-function ensureLayers(map) {
+function themedPaint(layer, theme) {
+  const [color, max] = paletteFor(theme)[layer.id];
+  return { 'line-color': color, 'line-opacity': layer.opacity(max) };
+}
+
+function ensureLayers(map, theme) {
   [ROADS_SOURCE, TRACKS_SOURCE].forEach((id) => {
     if (!map.getSource(id)) map.addSource(id, { type: 'geojson', data: EMPTY_FC, tolerance: 0.3, buffer: 32 });
   });
   const beforeId = BEFORE_CANDIDATES.find((id) => map.getLayer(id));
-  LAYERS.forEach(({ id, source, cls, minzoom, paint }) => {
+  LAYERS.forEach((layer) => {
+    const { id, source, cls, minzoom, paint } = layer;
     if (map.getLayer(id)) return;
     map.addLayer({
       id,
@@ -106,7 +144,7 @@ function ensureLayers(map) {
       minzoom,
       filter: ['==', ['get', 'c'], cls],
       layout: { 'line-join': 'round', 'line-cap': 'round', visibility: 'none' },
-      paint,
+      paint: { ...paint, ...themedPaint(layer, theme) },
     }, beforeId);
   });
 }
@@ -123,6 +161,13 @@ function keepAtBottom(map) {
   });
 }
 
+function applyTheme(map, theme) {
+  LAYERS.forEach((layer) => {
+    if (!map.getLayer(layer.id)) return;
+    Object.entries(themedPaint(layer, theme)).forEach(([key, value]) => map.setPaintProperty(layer.id, key, value));
+  });
+}
+
 function removeLayers(map) {
   [...LAYER_IDS].reverse().forEach((id) => {
     if (map.getLayer(id)) map.removeLayer(id);
@@ -136,10 +181,11 @@ function removeLayers(map) {
  * @param {import('maplibre-gl').Map|null} map
  * @param {boolean} visible
  * @param {string|null} terrain  file prefix under /geo (e.g. 'syria'); null = no road network for this theater
+ * @param {'dark'|'satellite'} [theme]  basemap under the roads: picks the palette
  */
-export default function useRoadsLayer(map, visible, terrain) {
-  const stateRef = useRef({ visible, terrain });
-  stateRef.current = { visible, terrain };
+export default function useRoadsLayer(map, visible, terrain, theme = 'dark') {
+  const stateRef = useRef({ visible, terrain, theme });
+  stateRef.current = { visible, terrain, theme };
   const syncRef = useRef(null);
 
   useEffect(() => {
@@ -165,7 +211,7 @@ export default function useRoadsLayer(map, visible, terrain) {
       if (disposed) return;
       if (!added) {
         try {
-          ensureLayers(map);
+          ensureLayers(map, stateRef.current.theme);
           added = true;
         } catch {
           return;
@@ -200,4 +246,9 @@ export default function useRoadsLayer(map, visible, terrain) {
   useEffect(() => {
     syncRef.current?.();
   }, [map, visible, terrain]);
+
+  // Basemap switch: recolour the existing layers.
+  useEffect(() => {
+    if (map?.getStyle()) applyTheme(map, theme);
+  }, [map, theme]);
 }

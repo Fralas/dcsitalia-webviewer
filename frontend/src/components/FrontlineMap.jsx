@@ -2779,7 +2779,7 @@ function MapLibreFlatMapView({
     if (!showGroundContacts || placementActive) setSelectedGroundUnit(null);
   }, [showGroundContacts, placementActive]);
   // In-game road network of the theater, under every other layer.
-  useRoadsLayer(mapInstance, true, roadsTerrain);
+  useRoadsLayer(mapInstance, true, roadsTerrain, basemapMode === BASEMAP_MODE_SATELLITE ? 'satellite' : 'dark');
   // BLUE ground units; with the Tactical Commander unlock RTS selection and move orders (always on).
   useBlueGroundLayer(mapInstance, {
     visible: showBlueGround,
