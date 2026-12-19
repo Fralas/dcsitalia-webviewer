@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { MAP_VISIBILITY, fadeFactor } from '../../config/mapVisibility';
 import socketService from '../../services/socket';
 import { getAircraftTracks } from '../../services/api';
 import { formatType, offsetLonLat } from './gciGeo';
@@ -30,7 +31,8 @@ import './GciTracks.css';
  *    no React state, no re-render of FrontlineMap on updates.
  */
 
-const LABEL_MIN_ZOOM = 9;
+// Units from MAP_VISIBILITY.groundUnits (fading in; the selected one always), labels from groundUnitLabels.
+const LABEL_MIN_ZOOM = MAP_VISIBILITY.groundUnitLabels;
 const AGE_REFRESH_MS = 30_000;
 const HIT_PX = 9;
 const LABEL_W = 120;
@@ -302,6 +304,7 @@ export default function useGroundContactsLayer(map, visible, language = 'it', op
         const r = nato ? natoSize * 0.76 : 4.5 + 2.5 * f;
         const rc = nato ? (natoSize + 4) * 0.76 : r + 3;
         const withLabels = zoom >= LABEL_MIN_ZOOM;
+        const unitAlpha = fadeFactor(zoom, MAP_VISIBILITY.groundUnits);
         const atMaxZoom = zoom >= map.getMaxZoom() - 0.05;
         const lang = languageRef.current;
         const selected = optionsRef.current.selectedId ?? null;
@@ -311,6 +314,7 @@ export default function useGroundContactsLayer(map, visible, language = 'it', op
         // Air defence last, so it is drawn on top of the trucks of the same group.
         const ordered = [...units]
           .sort((a, b) => (PRIORITY[a.category] ?? 0) - (PRIORITY[b.category] ?? 0))
+          .filter((unit) => unitAlpha > 0 || unit.id === selected)
           .map((unit) => ({ unit, p: projectAt(map, unit.lon, unit.lat, groundElevation(map, unit.lon, unit.lat)) }))
           .filter(({ p }) => inView(p));
         const convoyItems = convoys
@@ -333,8 +337,8 @@ export default function useGroundContactsLayer(map, visible, language = 'it', op
           ctx.stroke();
         });
 
-        ctx.globalAlpha = 0.95;
         ordered.forEach(({ unit, p }) => {
+          ctx.globalAlpha = 0.95 * (unit.id === selected ? 1 : unitAlpha);
           if (nato) drawNatoSymbol(ctx, p.x, p.y, natoSize, unit.type);
           else drawSymbol(ctx, p.x, p.y, r, unit);
           frameHits.push({ unit, p, r, box: boxes.get(unit.id) || null });

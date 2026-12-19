@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { MAP_VISIBILITY, fadeFactor } from '../../config/mapVisibility';
 import socketService from '../../services/socket';
 import { getBlueGround } from '../../services/api';
 import { formatType, offsetLonLat } from './gciGeo';
@@ -34,7 +35,8 @@ import { natoSizeAt, symbolImage } from '../../config/natoSymbols';
  *  - with nothing selected the right click opens the usual map menu.
  */
 
-const LABEL_MIN_ZOOM = 10;
+// Units from MAP_VISIBILITY.groundUnits (fading in; selected groups always), labels from groundUnitLabels.
+const LABEL_MIN_ZOOM = MAP_VISIBILITY.groundUnitLabels;
 const HIT_PX = 12;
 const DRAG_PX = 5;
 const SNAP_PX = 16;
@@ -289,7 +291,8 @@ export default function useBlueGroundLayer(map, options) {
         const dt = Math.max(0, Math.min(nowMs - snap.updatedAt, snap.tickSec * MAX_EXTRAPOLATE_TICKS * 1000)) / 1000;
         const inView = (p) => p && p.x > -40 && p.y > -40 && p.x < width + 40 && p.y < height + 40;
 
-        const placed = snap.units.map((unit) => {
+        const unitAlpha = fadeFactor(zoom, MAP_VISIBILITY.groundUnits);
+        const placed = snap.units.filter((unit) => unitAlpha > 0 || selection.has(unit.group)).map((unit) => {
           let { lon, lat } = unit;
           if (unit.kts >= 1 && dt > 0) [lon, lat] = offsetLonLat([lon, lat], unit.hdg, unit.kts * KTS_TO_MS * dt);
           return { unit, group: snap.groups.get(unit.group), p: ground(lon, lat) };
@@ -320,9 +323,9 @@ export default function useBlueGroundLayer(map, options) {
           });
         }
 
-        ctx.globalAlpha = 0.95;
         placed.forEach(({ unit, group, p }) => {
           if (!inView(p)) return;
+          ctx.globalAlpha = 0.95 * (selection.has(unit.group) ? 1 : unitAlpha);
           const state = { type: unit.type, commandable: Boolean(group?.commandable), selected: selection.has(unit.group) };
           if (nato) drawUnit(ctx, p.x, p.y, symbolSize, state);
           else drawMarker(ctx, p.x, p.y, r, state);

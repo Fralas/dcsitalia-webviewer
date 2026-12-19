@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { FADE_ZOOM, MAP_VISIBILITY, fadeInPaint } from '../../config/mapVisibility';
 
 /**
  * In-game road network of the theater, under every operational layer.
@@ -7,12 +8,15 @@ import { useEffect, useRef } from 'react';
  *   Format {"v":1,"c":{class:[line,...]}}, a line being a flat integer array in 1e-5 degrees: lon0, lat0, then
  *   deltas (dlon, dlat). Decoded once into a GeoJSON source per file;
  * - nothing is downloaded until the layer is shown; tracks (the heaviest file) only from TRACKS_MIN_ZOOM;
- * - each class appears from its own zoom (main roads first) with a zoom-scaled width.
+ * - each class appears from its own zoom (config/mapVisibility.js, main roads first), fading in, with a zoom-scaled width.
  */
 
 const ROADS_SOURCE = 'game-roads';
 const TRACKS_SOURCE = 'game-tracks';
-const TRACKS_MIN_ZOOM = 11;
+const ZOOM = MAP_VISIBILITY.roads;
+const TRACKS_MIN_ZOOM = ZOOM.track;
+// Layers exist from half a zoom level before their threshold, the opacity fades them in up to it.
+const from = (zoom) => zoom - FADE_ZOOM;
 // Right above the basemap: under the region borders, else under the grid (the lowest FrontlineMap layer).
 const BEFORE_CANDIDATES = ['hidc-region-borders-fill', 'grid-layer'];
 
@@ -21,36 +25,40 @@ const width = (z1, w1, z2, w2) => ['interpolate', ['exponential', 1.6], ['zoom']
 // Bottom to top.
 const LAYERS = [
   {
-    id: 'game-roads-track', source: TRACKS_SOURCE, cls: 'track', minzoom: TRACKS_MIN_ZOOM,
-    paint: { 'line-color': '#d6b98c', 'line-width': width(11, 0.6, 18, 3), 'line-opacity': 0.55, 'line-dasharray': [3, 2] },
+    id: 'game-roads-track', source: TRACKS_SOURCE, cls: 'track', minzoom: from(ZOOM.track),
+    paint: { 'line-color': '#d6b98c', 'line-width': width(11, 0.6, 18, 3), 'line-opacity': fadeInPaint(ZOOM.track, 0.55), 'line-dasharray': [3, 2] },
   },
   {
-    id: 'game-roads-rail-base', source: ROADS_SOURCE, cls: 'rail', minzoom: 8,
-    paint: { 'line-color': '#1f2937', 'line-width': width(8, 1.2, 18, 5), 'line-opacity': 0.75 },
+    id: 'game-roads-rail-base', source: ROADS_SOURCE, cls: 'rail', minzoom: from(ZOOM.rail),
+    paint: { 'line-color': '#1f2937', 'line-width': width(8, 1.2, 18, 5), 'line-opacity': fadeInPaint(ZOOM.rail, 0.75) },
   },
   {
-    id: 'game-roads-rail-ties', source: ROADS_SOURCE, cls: 'rail', minzoom: 10,
-    paint: { 'line-color': '#e5e7eb', 'line-width': width(10, 0.6, 18, 2.5), 'line-opacity': 0.8, 'line-dasharray': [2, 3] },
+    id: 'game-roads-rail-ties', source: ROADS_SOURCE, cls: 'rail', minzoom: from(ZOOM.railTies),
+    paint: { 'line-color': '#e5e7eb', 'line-width': width(10, 0.6, 18, 2.5), 'line-opacity': fadeInPaint(ZOOM.railTies, 0.8), 'line-dasharray': [2, 3] },
   },
   {
-    id: 'game-roads-primary', source: ROADS_SOURCE, cls: 'primary', minzoom: 9,
-    paint: { 'line-color': '#f1f5f9', 'line-width': width(9, 0.5, 18, 6), 'line-opacity': ['interpolate', ['linear'], ['zoom'], 9, 0.35, 12, 0.7] },
+    id: 'game-roads-primary', source: ROADS_SOURCE, cls: 'primary', minzoom: from(ZOOM.primary),
+    paint: {
+      'line-color': '#f1f5f9',
+      'line-width': width(9, 0.5, 18, 6),
+      'line-opacity': ['interpolate', ['linear'], ['zoom'], from(ZOOM.primary), 0, ZOOM.primary, 0.35, ZOOM.primary + 3, 0.7],
+    },
   },
   {
-    id: 'game-roads-link', source: ROADS_SOURCE, cls: 'link', minzoom: 10,
-    paint: { 'line-color': '#fde68a', 'line-width': width(10, 0.8, 18, 6), 'line-opacity': 0.8 },
+    id: 'game-roads-link', source: ROADS_SOURCE, cls: 'link', minzoom: from(ZOOM.link),
+    paint: { 'line-color': '#fde68a', 'line-width': width(10, 0.8, 18, 6), 'line-opacity': fadeInPaint(ZOOM.link, 0.8) },
   },
   {
-    id: 'game-roads-secondary', source: ROADS_SOURCE, cls: 'secondary', minzoom: 7,
-    paint: { 'line-color': '#fde68a', 'line-width': width(7, 0.6, 18, 8), 'line-opacity': 0.75 },
+    id: 'game-roads-secondary', source: ROADS_SOURCE, cls: 'secondary', minzoom: from(ZOOM.secondary),
+    paint: { 'line-color': '#fde68a', 'line-width': width(7, 0.6, 18, 8), 'line-opacity': fadeInPaint(ZOOM.secondary, 0.75) },
   },
   {
-    id: 'game-roads-motorway-casing', source: ROADS_SOURCE, cls: 'motorway', minzoom: 9,
-    paint: { 'line-color': '#7c2d12', 'line-width': width(9, 2.4, 18, 14), 'line-opacity': 0.6 },
+    id: 'game-roads-motorway-casing', source: ROADS_SOURCE, cls: 'motorway', minzoom: from(ZOOM.motorwayCasing),
+    paint: { 'line-color': '#7c2d12', 'line-width': width(9, 2.4, 18, 14), 'line-opacity': fadeInPaint(ZOOM.motorwayCasing, 0.6) },
   },
   {
-    id: 'game-roads-motorway', source: ROADS_SOURCE, cls: 'motorway', minzoom: 6,
-    paint: { 'line-color': '#fb923c', 'line-width': width(6, 0.8, 18, 10), 'line-opacity': 0.85 },
+    id: 'game-roads-motorway', source: ROADS_SOURCE, cls: 'motorway', minzoom: from(ZOOM.motorway),
+    paint: { 'line-color': '#fb923c', 'line-width': width(6, 0.8, 18, 10), 'line-opacity': fadeInPaint(ZOOM.motorway, 0.85) },
   },
 ];
 const LAYER_IDS = LAYERS.map((layer) => layer.id);
@@ -170,7 +178,7 @@ export default function useRoadsLayer(map, visible, terrain) {
       });
       if (!show) return;
       load('roads', ROADS_SOURCE, 'roads');
-      if (map.getZoom() >= TRACKS_MIN_ZOOM - 0.5) load('tracks', TRACKS_SOURCE, 'tracks');
+      if (map.getZoom() >= TRACKS_MIN_ZOOM - FADE_ZOOM) load('tracks', TRACKS_SOURCE, 'tracks');
     };
 
     syncRef.current = sync;

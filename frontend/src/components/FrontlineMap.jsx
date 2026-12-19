@@ -21,6 +21,7 @@ import { getDefaultTacticalMap, getTacticalMapByCampaignId } from '../config/tac
 import { buildZoneConnections, getNeighborZoneIds, normalizeZoneId } from '../config/zoneConfini';
 import { getAirportBaseInfo, getAirportCoalition, isAirportActiveOnMap } from '../utils/airportStatus';
 import { t as localeT } from '../utils/locale';
+import { FADE_ZOOM, MAP_VISIBILITY, fadeInPaint } from '../config/mapVisibility';
 import airports from '../config/airports';
 import { importantWeaponsAirports, importantWeaponsCarriers, importantWeaponsHeliports } from '../config/weapons';
 import tankIcon from '../assets/tank-icon.svg';
@@ -347,6 +348,16 @@ function zoneAreaTone(zone) {
   return 'neutral';
 }
 
+/** Zones still drawn below MAP_VISIBILITY.zones: under attack, accepted mission, selected or hovered. */
+function zoneKeepVisible(zone, selectedZoneId, hoveredZoneId) {
+  const tone = zoneAreaTone(zone);
+  if (tone === 'attack' || tone === 'accepted') return 1;
+  if (zone.id && (zone.id === selectedZoneId || zone.id === hoveredZoneId)) return 1;
+  return 0;
+}
+const ZONE_KEEP = ['==', ['get', 'keep'], 1];
+const PP_KEEP = ['any', ['==', ['get', 'selected'], 1], ['==', ['get', 'upgrading'], 1]];
+
 /** Ground circle of radiusMeters around lon/lat as a GeoJSON ring (good enough at zone scale). */
 function circleRing(lon, lat, radiusMeters, steps = 72) {
   const dLat = radiusMeters / 111320;
@@ -633,7 +644,7 @@ const MAP_ZOOM_SPAWN_MAX = MAP_ZOOM_AIRPORT_MAX;
 const MAP_ICON_PP_FRAME = 36;
 const MAP_ICON_CRATE_SIZE = 22;
 const MAP_ICON_CRATE_FRAME = 28;
-const MAPLIBRE_PP_ICON_SIZE = ['interpolate', ['linear'], ['zoom'], 5, 0.6, 8, 0.8, 11, 1];
+const MAPLIBRE_PP_ICON_SIZE = ['interpolate', ['linear'], ['zoom'], 5, 0.85, 8, 1.1, 11, 1.35];
 const MAPLIBRE_CRATE_ICON_SIZE = 1.02;
 const MAP_ICON_SHIP_SIZE = 18;
 const MAP_ICON_SHIP_FRAME = 24;
@@ -1428,7 +1439,7 @@ async function ensureMapLibreProductionPointIconImages(map) {
 
 function createProductionPointIcon(pp, selected = false) {
   const svg = buildProductionPointMarkerSvg(getProductionPointFactoryKind(pp), productionPointPips(pp));
-  const html = `<div style="width:${MAP_ICON_PP_FRAME}px;height:${MAP_ICON_PP_FRAME}px;display:flex;align-items:center;justify-content:center;border-radius:6px;${selected ? 'box-shadow:0 0 0 2px #facc15;' : ''}"><img src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}" width="20" height="23" alt=""/></div>`;
+  const html = `<div style="width:${MAP_ICON_PP_FRAME}px;height:${MAP_ICON_PP_FRAME}px;display:flex;align-items:center;justify-content:center;border-radius:6px;${selected ? 'box-shadow:0 0 0 2px #facc15;' : ''}"><img src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}" width="26" height="30" alt=""/></div>`;
   const anchor = MAP_ICON_PP_FRAME / 2;
   return divIcon({
     html,
@@ -3138,10 +3149,11 @@ function MapLibreFlatMapView({
           status: zone.status || 'UNKNOWN',
           selected: zone.id === selectedZoneId ? 1 : 0,
           accepted: isAccepted ? 1 : 0,
+          keep: zoneKeepVisible(zone, selectedZoneId, hoveredZoneId),
         },
       }];
     }),
-  }), [zones, showAto, selectedZoneId]);
+  }), [zones, showAto, selectedZoneId, hoveredZoneId]);
 
   const fcZoneAreas = useMemo(() => ({
     type: 'FeatureCollection',
@@ -3154,6 +3166,7 @@ function MapLibreFlatMapView({
         tone: zoneAreaTone(zone),
         selected: zone.id === selectedZoneId ? 1 : 0,
         hovered: hoveredZoneId && zone.id === hoveredZoneId ? 1 : 0,
+        keep: zoneKeepVisible(zone, selectedZoneId, hoveredZoneId),
       };
       return [
         { type: 'Feature', geometry: { type: 'Polygon', coordinates: [circleRing(lon, lat, ZONE_AREA_RADIUS_METERS)] }, properties: { ...properties, ring: 'outer' } },
@@ -4126,7 +4139,7 @@ function MapLibreFlatMapView({
         filter: ['==', ['get', 'ring'], 'outer'],
         paint: {
           'fill-color': ZONE_AREA_COLOR_EXPR,
-          'fill-opacity': ['case', ['==', ['get', 'selected'], 1], 0.3, ['==', ['get', 'hovered'], 1], 0.24, 0.14],
+          'fill-opacity': fadeInPaint(MAP_VISIBILITY.zones, ['case', ['==', ['get', 'selected'], 1], 0.3, ['==', ['get', 'hovered'], 1], 0.24, 0.14], ZONE_KEEP),
           'fill-antialias': true,
         },
       });
@@ -4139,7 +4152,7 @@ function MapLibreFlatMapView({
           'line-color': ZONE_AREA_COLOR_EXPR,
           'line-width': zoneZoomWidth(7),
           'line-blur': zoneZoomWidth(6),
-          'line-opacity': ['case', ['==', ['get', 'selected'], 1], 0.55, ['==', ['get', 'hovered'], 1], 0.42, 0.22],
+          'line-opacity': fadeInPaint(MAP_VISIBILITY.zones, ['case', ['==', ['get', 'selected'], 1], 0.55, ['==', ['get', 'hovered'], 1], 0.42, 0.22], ZONE_KEEP),
         },
       });
       map.addLayer({
@@ -4154,7 +4167,7 @@ function MapLibreFlatMapView({
             6, ['case', ['==', ['get', 'selected'], 1], 1.6, 0.9],
             10, ['case', ['==', ['get', 'selected'], 1], 2.4, 1.4],
             14, ['case', ['==', ['get', 'selected'], 1], 3.6, 2.2]],
-          'line-opacity': 0.95,
+          'line-opacity': fadeInPaint(MAP_VISIBILITY.zones, 0.95, ZONE_KEEP),
         },
       });
       map.addLayer({
@@ -4197,6 +4210,8 @@ function MapLibreFlatMapView({
             ZONE_AREA_COLORS.neutral],
           'circle-stroke-color': 'rgba(10, 10, 10, 0.85)',
           'circle-stroke-width': 1,
+          'circle-opacity': fadeInPaint(MAP_VISIBILITY.zones, 1, ZONE_KEEP),
+          'circle-stroke-opacity': fadeInPaint(MAP_VISIBILITY.zones, 1, ZONE_KEEP),
           'circle-pitch-alignment': 'map',
         },
       });
@@ -4371,7 +4386,9 @@ function MapLibreFlatMapView({
             'interpolate',
             ['exponential', 2],
             ['zoom'],
-            7, 12,
+            // Hidden zones (below MAP_VISIBILITY.zones, see ZONE_KEEP) take no clicks.
+            MAP_VISIBILITY.zones - FADE_ZOOM, ['case', ZONE_KEEP, 11, 0],
+            MAP_VISIBILITY.zones, 12,
             10, 18,
             12, 36,
             14, 72,
@@ -4485,6 +4502,9 @@ function MapLibreFlatMapView({
           'icon-allow-overlap': true,
           'icon-ignore-placement': true,
         },
+        paint: {
+          'icon-opacity': fadeInPaint(MAP_VISIBILITY.productionPoints, 1, PP_KEEP),
+        },
       });
 
       map.addLayer({
@@ -4492,7 +4512,8 @@ function MapLibreFlatMapView({
         type: 'circle',
         source: 'production-points-src',
         paint: {
-          'circle-radius': 20,
+          // Hidden production points (below MAP_VISIBILITY.productionPoints, see PP_KEEP) take no clicks.
+          'circle-radius': ['step', ['zoom'], ['case', PP_KEEP, 20, 0], MAP_VISIBILITY.productionPoints - FADE_ZOOM / 2, 20],
           'circle-color': '#000000',
           'circle-opacity': 0.001,
         },
