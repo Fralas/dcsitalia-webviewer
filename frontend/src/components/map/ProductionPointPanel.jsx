@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, X } from 'lucide-react';
+import { t } from '../../utils/locale';
 import './ProductionPointPanel.css';
 
 function pad2(value) {
@@ -12,32 +13,25 @@ function formatProductionPointNumber(rawId) {
   return match ? match[1].padStart(2, '0') : null;
 }
 
-function formatProductionPointLabel(pp) {
+function formatProductionPointName(pp) {
   const raw = pp?.zone_name || pp?.id;
   const num = formatProductionPointNumber(raw);
-  if (num) return `Production Point ${num}`;
-  return String(raw || 'Production Point');
+  return num ? `PP ${num}` : String(raw || 'PP');
 }
 
-function getOwnerClass(owner) {
-  const normalized = String(owner || 'NEUTRAL').toUpperCase();
-  if (normalized === 'BLUE') return 'pp-panel__meta-value--blue';
-  if (normalized === 'RED') return 'pp-panel__meta-value--red';
-  if (normalized === 'CONTESTED') return 'pp-panel__meta-value--attack';
-  return '';
+/** blue | red | contested | neutral: same rule as the map marker (BLUE only once built). */
+function getTone(pp) {
+  const owner = String(pp?.owner || 'NEUTRAL').toUpperCase();
+  if (owner === 'CONTESTED') return 'contested';
+  if (owner === 'RED') return 'red';
+  if (owner === 'BLUE' && pp?.built) return 'blue';
+  return 'neutral';
 }
 
-function getDotClass(owner, built) {
-  const normalized = String(owner || 'NEUTRAL').toUpperCase();
-  if (normalized === 'RED' || normalized === 'CONTESTED') return 'pp-panel__dot--attack';
-  if (built && normalized === 'BLUE') return 'pp-panel__dot--blue';
-  return 'pp-panel__dot--neutral';
-}
-
-function getStatusLabel(pp, variant = 'main') {
-  if (pp?.upgrading) return 'Upgrading';
-  if (!pp?.built) return variant === 'requested' ? 'TO BUILD' : 'BUILD';
-  return 'BUILD';
+function getStatus(pp) {
+  if (pp?.upgrading) return { key: 'upgrading', label: t('map.productionPoint.statusUpgrading') };
+  if (!pp?.built) return { key: 'to-build', label: t('map.productionPoint.statusToBuild') };
+  return { key: 'built', label: t('map.productionPoint.statusBuilt') };
 }
 
 function clampQuantity(quantity, maxStock) {
@@ -45,22 +39,24 @@ function clampQuantity(quantity, maxStock) {
   return Math.max(1, Math.min(max, Math.floor(Number(quantity)) || 1));
 }
 
+function share(count, max) {
+  const safeMax = Number(max) || 0;
+  return safeMax > 0 ? Math.max(0, Math.min(1, (Number(count) || 0) / safeMax)) : 0;
+}
+
 function PanelHeader({ pp, productionPoints, onSelectPp, onClose }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const selectRef = useRef(null);
+  const tone = getTone(pp);
 
   useEffect(() => {
     if (!menuOpen) return undefined;
-
     const handlePointerDown = (event) => {
-      if (!selectRef.current?.contains(event.target)) {
-        setMenuOpen(false);
-      }
+      if (!selectRef.current?.contains(event.target)) setMenuOpen(false);
     };
     const handleKeyDown = (event) => {
       if (event.key === 'Escape') setMenuOpen(false);
     };
-
     document.addEventListener('mousedown', handlePointerDown);
     document.addEventListener('keydown', handleKeyDown);
     return () => {
@@ -75,23 +71,23 @@ function PanelHeader({ pp, productionPoints, onSelectPp, onClose }) {
   };
 
   return (
-    <div className={`pp-panel__header${menuOpen ? ' is-menu-open' : ''}`}>
-      <div className="pp-panel__title-select" ref={selectRef}>
+    <header className="pp-panel__head">
+      <div className="pp-panel__identity" ref={selectRef}>
+        <span className={`pp-panel__eyebrow pp-panel__eyebrow--${tone}`}>{t('map.productionPoint.eyebrow')}</span>
         <button
           type="button"
-          className={`pp-panel__select-trigger${menuOpen ? ' is-open' : ''}`}
-          aria-label="Select production point"
+          className={`pp-panel__name${menuOpen ? ' is-open' : ''}`}
+          aria-label={t('map.productionPoint.select')}
           aria-haspopup="listbox"
           aria-expanded={menuOpen}
           onClick={() => setMenuOpen((open) => !open)}
         >
-          <span className={`pp-panel__dot ${getDotClass(pp?.owner, pp?.built)}`} aria-hidden="true" />
-          <span className="pp-panel__select-trigger-label">{formatProductionPointLabel(pp)}</span>
-          <ChevronDown strokeWidth={3} className="pp-panel__select-chevron" aria-hidden="true" />
+          <span>{formatProductionPointName(pp)}</span>
+          <ChevronDown size={16} strokeWidth={2.6} className="pp-panel__name-chevron" aria-hidden="true" />
         </button>
 
         {menuOpen && (
-          <ul className="pp-panel__menu" role="listbox" aria-label="Select production point">
+          <ul className="pp-panel__menu" role="listbox" aria-label={t('map.productionPoint.select')}>
             {(productionPoints || []).map((entry) => {
               const selected = entry.id === pp?.id;
               return (
@@ -101,8 +97,9 @@ function PanelHeader({ pp, productionPoints, onSelectPp, onClose }) {
                     className={`pp-panel__menu-option${selected ? ' is-selected' : ''}`}
                     onClick={() => handleSelect(entry.id)}
                   >
-                    <span className={`pp-panel__dot ${getDotClass(entry?.owner, entry?.built)}`} aria-hidden="true" />
-                    <span className="pp-panel__menu-option-label">{formatProductionPointLabel(entry)}</span>
+                    <span className={`pp-panel__dot pp-panel__dot--${getTone(entry)}`} aria-hidden="true" />
+                    <span className="pp-panel__menu-option-label">{formatProductionPointName(entry)}</span>
+                    <span className="pp-panel__menu-option-meta">LV {entry?.level ?? 0}/{entry?.max_level ?? 0}</span>
                   </button>
                 </li>
               );
@@ -111,91 +108,107 @@ function PanelHeader({ pp, productionPoints, onSelectPp, onClose }) {
         )}
       </div>
 
-      <button type="button" className="pp-panel__close" onClick={onClose} aria-label="Close production point panel">
-        <X strokeWidth={2.2} />
+      <button type="button" className="pp-panel__close" onClick={onClose} aria-label={t('map.productionPoint.close')}>
+        <X size={16} />
       </button>
-    </div>
+    </header>
   );
 }
 
-function PanelMeta({ pp, variant = 'main' }) {
+function LevelPips({ level, max, upgrading }) {
+  const safeMax = Math.max(1, Math.min(8, Math.floor(Number(max)) || 1));
+  const safeLevel = Math.max(0, Math.min(safeMax, Math.floor(Number(level)) || 0));
   return (
-    <div className="pp-panel__meta">
-      <p className="pp-panel__meta-line">
-        Owner:{' '}
-        <span className={getOwnerClass(pp?.owner)}>{pp?.owner || '-'}</span>
-      </p>
-      <p className="pp-panel__meta-line">
-        Level:{' '}
-        <span>LIV {pad2(pp?.level)} / {pad2(pp?.max_level)}</span>
-      </p>
-      <p className="pp-panel__meta-line">
-        Status:{' '}
-        <span>{getStatusLabel(pp, variant)}</span>
-      </p>
-      <p className="pp-panel__meta-line">
-        Stock:{' '}
-        <span>{pad2(pp?.stock)} / {pad2(pp?.max_stock)}</span>
-      </p>
-    </div>
+    <span className="pp-panel__pips" aria-hidden="true">
+      {Array.from({ length: safeMax }, (_, index) => {
+        let state = '';
+        if (index < safeLevel) state = ' is-on';
+        else if (upgrading && index === safeLevel) state = ' is-next';
+        return <span key={index} className={`pp-panel__pip${state}`} />;
+      })}
+    </span>
   );
 }
 
-function RequestedCrateSection({ pp }) {
-  const categories = Object.entries(pp?.required_categories || {});
-  if (categories.length === 0) return null;
-
+function PanelStats({ pp }) {
+  const tone = getTone(pp);
+  const status = getStatus(pp);
   return (
-    <div className="pp-panel__requested-body">
-      <div className="pp-panel__divider" />
-      <div className="pp-panel__requested-head">
-        <div className="pp-panel__requested-row">
-          <div className="pp-panel__requested-label-block">
-            <p className="pp-panel__section-title">REQUESTED CRATE</p>
-            <span className="pp-panel__requested-status">{getStatusLabel(pp, 'requested')}</span>
+    <>
+      <div className="pp-panel__meta">
+        <span className={`pp-panel__owner pp-panel__owner--${tone}`}>{pp?.owner || '-'}</span>
+        <span className="pp-panel__meta-sep" aria-hidden="true" />
+        <span className={`pp-panel__status pp-panel__status--${status.key}`}>{status.label}</span>
+      </div>
+      <div className={`pp-panel__stats pp-panel__stats--${tone}`}>
+        <div className="pp-panel__stat">
+          <span className="pp-panel__stat-label">{t('map.productionPoint.level')}</span>
+          <div className="pp-panel__stat-row">
+            <LevelPips level={pp?.level} max={pp?.max_level} upgrading={Boolean(pp?.upgrading)} />
+            <strong>{pp?.level ?? 0}/{pp?.max_level ?? 0}</strong>
           </div>
-          {categories.map(([category, need]) => {
-            const have = Number(pp?.build_counts?.[category] || 0);
-            const required = Number(need) || 0;
-            const done = have >= required;
-            return (
-              <div key={category} className="pp-panel__requested-item">
-                <span className="pp-panel__requested-divider" aria-hidden="true" />
-                <span className={`pp-panel__crate-pill${done ? ' pp-panel__crate-pill--done' : ''}`}>
-                  {category} CRATE {have}/{required}
-                </span>
-              </div>
-            );
-          })}
+        </div>
+        <div className="pp-panel__stat">
+          <span className="pp-panel__stat-label">{t('map.productionPoint.stock')}</span>
+          <div className="pp-panel__stat-row">
+            <span className="pp-panel__bar" aria-hidden="true">
+              <span style={{ width: `${Math.round(share(pp?.stock, pp?.max_stock) * 100)}%` }} />
+            </span>
+            <strong>{pad2(pp?.stock)}/{pad2(pp?.max_stock)}</strong>
+          </div>
         </div>
       </div>
-    </div>
+    </>
   );
 }
 
-function QtyRow({ value, max, disabled, onChange }) {
+function RequestedCrates({ pp }) {
+  const categories = Object.entries(pp?.required_categories || {});
+  if (categories.length === 0) return null;
+  return (
+    <section className="pp-panel__requested">
+      <span className="pp-panel__stat-label">{t('map.productionPoint.requested')}</span>
+      <ul>
+        {categories.map(([category, need]) => {
+          const have = Number(pp?.build_counts?.[category] || 0);
+          const required = Number(need) || 0;
+          const done = required > 0 && have >= required;
+          return (
+            <li key={category} className={done ? 'is-done' : ''}>
+              <span className="pp-panel__requested-name">{category}</span>
+              <span className="pp-panel__bar" aria-hidden="true">
+                <span style={{ width: `${Math.round(share(have, required) * 100)}%` }} />
+              </span>
+              <strong>{have}/{required}</strong>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+export function ProductionPointQuantity({ value, max, disabled, onChange }) {
   const safeMax = Math.max(1, Math.floor(Number(max)) || 1);
   const safeValue = clampQuantity(value, safeMax);
-
   return (
-    <div className="pp-panel__qty-row">
-      <p className="pp-panel__qty-label">Qty.</p>
-      <div className="pp-panel__qty-track-wrap">
-        <input
-          type="range"
-          className="pp-panel__qty-track"
-          min={1}
-          max={safeMax}
-          step={1}
-          value={safeValue}
-          disabled={disabled}
-          onChange={(event) => onChange?.(Number(event.target.value))}
-          aria-label="Retrieve quantity"
-        />
+    <div className="pp-panel__qty">
+      <div className="pp-panel__qty-head">
+        <span className="pp-panel__stat-label">{t('map.productionPoint.quantity')}</span>
+        <strong>{pad2(safeValue)}/{pad2(safeMax)}</strong>
       </div>
-      <div className="pp-panel__qty-value">
-        {pad2(safeValue)} / {pad2(safeMax)}
-      </div>
+      <input
+        type="range"
+        className="pp-panel__qty-track"
+        min={1}
+        max={safeMax}
+        step={1}
+        value={safeValue}
+        disabled={disabled}
+        style={{ '--pp-qty-fill': `${safeMax > 1 ? ((safeValue - 1) / (safeMax - 1)) * 100 : 100}%` }}
+        onChange={(event) => onChange?.(Number(event.target.value))}
+        aria-label={t('map.productionPoint.quantityAria')}
+      />
     </div>
   );
 }
@@ -220,105 +233,52 @@ export default function ProductionPointPanel({
 
   const isUpgrading = Boolean(pp.upgrading);
   const isBuilt = Boolean(pp.built);
-  const hasRequestedCrates = Object.keys(pp.required_categories || {}).length > 0;
-  const showActions = !isUpgrading;
-  const showQty = showActions && (canRetrieve || Number(pp?.stock) > 0);
-  const showRequestedCrates = hasRequestedCrates && !isBuilt;
+  const atMaxLevel = isBuilt && Number(pp.level) >= Number(pp.max_level);
+  const showQty = canRetrieve || Number(pp?.stock) > 0;
 
-  const upgradeLabel = isUpgrading
-    ? 'UPGRADING...'
-    : upgradingSending
-      ? 'SENDING...'
-      : 'UPGRADE';
-
-  const stockLabel = retrieveModeActive ? 'CLICK MAP...' : 'GET STOCK';
-
-  if (isUpgrading) {
-    return (
-      <div className="pp-panel-root">
-        <section className="pp-panel pp-panel--upgrading" aria-label="Production point upgrading">
-          <PanelHeader pp={pp} productionPoints={productionPoints} onSelectPp={onSelectPp} onClose={onClose} />
-          <div className="pp-panel__divider" />
-          <PanelMeta pp={pp} />
-
-          <div className="pp-panel__actions">
-            <button type="button" className="pp-panel__btn pp-panel__btn--upgrade" disabled>
-              {upgradeLabel}
-            </button>
-            <button
-              type="button"
-              className="pp-panel__btn pp-panel__btn--stock"
-              disabled={!isAuthenticated || !canRetrieve}
-              onClick={onGetStock}
-            >
-              {stockLabel}
-            </button>
-          </div>
-
-          {showQty && (
-            <QtyRow
-              value={retrieveQuantity}
-              max={maxRetrieveQuantity}
-              disabled={!isAuthenticated}
-              onChange={onRetrieveQuantityChange}
-            />
-          )}
-
-          <RequestedCrateSection pp={pp} />
-
-          {!isAuthenticated && (
-            <p className="pp-panel__footer-note">Login to interact</p>
-          )}
-        </section>
-      </div>
-    );
-  }
+  let upgradeLabel = t('map.productionPoint.upgrade');
+  if (isUpgrading) upgradeLabel = t('map.productionPoint.statusUpgrading');
+  else if (upgradingSending) upgradeLabel = t('map.productionPoint.upgradeSending');
+  else if (atMaxLevel) upgradeLabel = t('map.productionPoint.upgradeMax');
 
   return (
-    <div className="pp-panel-root">
-      <section className="pp-panel pp-panel--main" aria-label="Production point details">
-        <PanelHeader pp={pp} productionPoints={productionPoints} onSelectPp={onSelectPp} onClose={onClose} />
-        <div className="pp-panel__divider" />
-        <PanelMeta pp={pp} />
+    <section className="pp-panel" aria-label={t('map.productionPoint.eyebrow')}>
+      <PanelHeader pp={pp} productionPoints={productionPoints} onSelectPp={onSelectPp} onClose={onClose} />
+      <div className="pp-panel__body">
+        <PanelStats pp={pp} />
 
-        {showActions && (
-          <>
-            <div className="pp-panel__actions">
-              <button
-                type="button"
-                className="pp-panel__btn pp-panel__btn--upgrade"
-                disabled={!isAuthenticated || !canUpgrade || upgradingSending}
-                onClick={onUpgrade}
-              >
-                {upgradeLabel}
-              </button>
-              <button
-                type="button"
-                className="pp-panel__btn pp-panel__btn--stock"
-                disabled={!isAuthenticated || !canRetrieve || retrieveModeActive}
-                onClick={onGetStock}
-              >
-                {stockLabel}
-              </button>
-            </div>
+        {!isBuilt && <RequestedCrates pp={pp} />}
 
-            {showQty && (
-              <QtyRow
-                value={retrieveQuantity}
-                max={maxRetrieveQuantity}
-                disabled={!isAuthenticated}
-                onChange={onRetrieveQuantityChange}
-              />
-            )}
-          </>
+        <div className="pp-panel__actions">
+          <button
+            type="button"
+            className="pp-panel__btn pp-panel__btn--primary"
+            disabled={isUpgrading || !isAuthenticated || !canUpgrade || upgradingSending}
+            onClick={onUpgrade}
+          >
+            {upgradeLabel}
+          </button>
+          <button
+            type="button"
+            className="pp-panel__btn"
+            disabled={!isAuthenticated || !canRetrieve || retrieveModeActive}
+            onClick={onGetStock}
+          >
+            {retrieveModeActive ? t('map.productionPoint.getStockPlacing') : t('map.productionPoint.getStock')}
+          </button>
+        </div>
+
+        {showQty && (
+          <ProductionPointQuantity
+            value={retrieveQuantity}
+            max={maxRetrieveQuantity}
+            disabled={!isAuthenticated}
+            onChange={onRetrieveQuantityChange}
+          />
         )}
 
-        {showRequestedCrates && <RequestedCrateSection pp={pp} />}
-
-        {!isAuthenticated && (
-          <p className="pp-panel__footer-note">Login to interact</p>
-        )}
-      </section>
-    </div>
+        {!isAuthenticated && <p className="pp-panel__note">{t('map.productionPoint.login')}</p>}
+      </div>
+    </section>
   );
 }
