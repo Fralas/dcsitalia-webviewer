@@ -271,6 +271,41 @@ export default function useBlueGroundLayer(map, options) {
       else dot(pts[pts.length - 1], color);
     };
 
+    // Selection box: faint amber fill, thin edge over a dark halo (like the labels), solid corner brackets and the
+    // number of groups it holds next to the cursor.
+    const drawBox = (count) => {
+      const x = Math.round(Math.min(box.x0, box.x1)) + 0.5;
+      const y = Math.round(Math.min(box.y0, box.y1)) + 0.5;
+      const w = Math.round(Math.abs(box.x1 - box.x0));
+      const h = Math.round(Math.abs(box.y1 - box.y0));
+      ctx.fillStyle = 'rgba(253,230,138,0.06)';
+      ctx.fillRect(x, y, w, h);
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(11,18,32,0.45)';
+      ctx.strokeRect(x, y, w, h);
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = 'rgba(253,230,138,0.5)';
+      ctx.strokeRect(x, y, w, h);
+      const len = Math.min(12, w / 2, h / 2);
+      if (len >= 3) {
+        ctx.beginPath();
+        [[x, y, 1, 1], [x + w, y, -1, 1], [x, y + h, 1, -1], [x + w, y + h, -1, -1]].forEach(([cx, cy, sx, sy]) => {
+          ctx.moveTo(cx + sx * len, cy);
+          ctx.lineTo(cx, cy);
+          ctx.lineTo(cx, cy + sy * len);
+        });
+        ctx.lineCap = 'square';
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = OUTLINE;
+        ctx.stroke();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = SELECT;
+        ctx.stroke();
+        ctx.lineCap = 'butt';
+      }
+      if (count) drawText(ctx, `×${count}`, box.x1 + 10, box.y1 + 14, SELECT);
+    };
+
     const draw = () => {
       if (disposed) return;
       const { width, height } = fitCanvas();
@@ -279,6 +314,8 @@ export default function useBlueGroundLayer(map, options) {
       const frameLeads = new Map();
       const snap = snapshotRef.current;
       const show = optionsRef.current.visible;
+      // Groups inside the selection box being dragged: drawn as selected already.
+      const boxed = new Set();
       if (show && snap.units.length) {
         const zoom = map.getZoom();
         // NATO symbols only zoomed in (natoSizeAt), a small friendly rectangle below: nobody reads them zoomed out.
@@ -300,6 +337,17 @@ export default function useBlueGroundLayer(map, options) {
         placed.forEach(({ unit, p }) => {
           if (!frameLeads.has(unit.group)) frameLeads.set(unit.group, p);
         });
+        if (box) {
+          const x0 = Math.min(box.x0, box.x1);
+          const x1 = Math.max(box.x0, box.x1);
+          const y0 = Math.min(box.y0, box.y1);
+          const y1 = Math.max(box.y0, box.y1);
+          placed.forEach(({ unit, group, p }) => {
+            if (group?.commandable && inView(p) && p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1) boxed.add(unit.group);
+          });
+        }
+        // Drawn as selected: the selection, or while a box is dragged what it would select on release.
+        const shown = box ? new Set([...(box.additive ? selection : []), ...boxed]) : selection;
 
         // Routes under the symbols: DCS route of each moving group, else the one just ordered (until DCS reports it).
         const localRoutes = localRoutesRef.current;
@@ -325,8 +373,8 @@ export default function useBlueGroundLayer(map, options) {
 
         placed.forEach(({ unit, group, p }) => {
           if (!inView(p)) return;
-          ctx.globalAlpha = 0.95 * (selection.has(unit.group) ? 1 : unitAlpha);
-          const state = { type: unit.type, commandable: Boolean(group?.commandable), selected: selection.has(unit.group) };
+          ctx.globalAlpha = 0.95 * (shown.has(unit.group) ? 1 : unitAlpha);
+          const state = { type: unit.type, commandable: Boolean(group?.commandable), selected: shown.has(unit.group) };
           if (nato) drawUnit(ctx, p.x, p.y, symbolSize, state);
           else drawMarker(ctx, p.x, p.y, r, state);
           frameHits.push({ unit, group, p, r });
@@ -346,7 +394,7 @@ export default function useBlueGroundLayer(map, options) {
             const b = { x: p.x + r + 5, y: p.y - 7, w, h: 14 };
             if (boxes.some((o) => b.x < o.x + o.w && o.x < b.x + b.w && b.y < o.y + o.h && o.y < b.y + b.h)) return;
             boxes.push(b);
-            const selected = selection.has(name);
+            const selected = shown.has(name);
             drawText(ctx, text, b.x, p.y, selected ? SELECT : (group?.commandable ? '#bfdbfe' : BLUE_DIM));
           });
         }
@@ -358,19 +406,7 @@ export default function useBlueGroundLayer(map, options) {
         });
       }
 
-      if (box) {
-        const x = Math.min(box.x0, box.x1);
-        const y = Math.min(box.y0, box.y1);
-        const w = Math.abs(box.x1 - box.x0);
-        const h = Math.abs(box.y1 - box.y0);
-        ctx.fillStyle = 'rgba(253,230,138,0.08)';
-        ctx.fillRect(x, y, w, h);
-        ctx.strokeStyle = SELECT;
-        ctx.lineWidth = 1;
-        ctx.setLineDash([4, 3]);
-        ctx.strokeRect(x + 0.5, y + 0.5, w, h);
-        ctx.setLineDash([]);
-      }
+      if (box) drawBox(boxed.size);
       hits = frameHits;
       leads = frameLeads;
     };
@@ -506,7 +542,7 @@ export default function useBlueGroundLayer(map, options) {
         const p = toPoint(event);
         if (!press.moved && Math.hypot(p.x - press.x, p.y - press.y) >= DRAG_PX) press.moved = true;
         if (press.moved && press.button === 0) {
-          box = { x0: press.x, y0: press.y, x1: p.x, y1: p.y };
+          box = { x0: press.x, y0: press.y, x1: p.x, y1: p.y, additive: press.additive };
           draw();
         } else if (press.moved && press.button === 2) {
           map.panBy([press.last.x - p.x, press.last.y - p.y], { animate: false });
