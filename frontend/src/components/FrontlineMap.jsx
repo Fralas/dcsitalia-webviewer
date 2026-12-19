@@ -13,7 +13,6 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import c130ModelUrl from '../assets/3D/yc-130prototype_of_c-130.glb';
 import ch47ModelUrl from '../assets/3D/ch47.glb';
 import t72ModelUrl from '../assets/3D/t90.glb';
-import kc135ModelUrl from '../assets/3D/kc-135_dcs_world.glb';
 import { Ambulance, Blend, Box, Boxes, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock3, Coins, Forklift, Fuel, Helicopter, MapPin, PersonStanding, Radio, Satellite, X } from 'lucide-react';
 import InlineError from './InlineError';
 import frontlineZones from '../config/frontlineZones.json';
@@ -33,7 +32,7 @@ import useBlueGroundLayer from './map/useBlueGroundLayer';
 import HidcGroundContactPopup from './map/HidcGroundContactPopup';
 import GciTools from './map/GciTools';
 import SantaSleigh from './map/SantaSleigh';
-import { acceptDcsarTask, acceptMission, cancelDbuildPlacement, cancelMission, completeDcsarTask, completeMission, composeAirportLogisticsMission, confirmDbuildPlacement, createDbuildPlacement, createOrder, getAirliftPlayers, getAirportOccupancy, getCombatMissions, getConvoys, getDcsar, getDbuildCatalog, getDbuildPlacements, getElintContacts, getFeed, getFrontlineZones, getHidcLogisticsAlerts, getLogisticsRouteVisibility, getMissions, getPilotUnlocks, getServerTime, getTankerOptions, getTankerRoutes, moveGroundGroups, previewGroundRoute, purchaseAirportLogistics, setAirportLogisticsRoutePriority, getProductionPoints, getShipPositions, getSpawnOptions, getWebSpawnMarkers, requestProductionPointUpgrade, retrieveProductionPointCrates, spawnAirportInfantry, spawnAirportCrate, spawnAirportCrateBundle, spawnMapAction, spawnTanker, updateAirportOrder } from '../services/api';
+import { acceptDcsarTask, acceptMission, cancelDbuildPlacement, cancelMission, completeDcsarTask, completeMission, composeAirportLogisticsMission, confirmDbuildPlacement, createDbuildPlacement, createOrder, getAirliftPlayers, getAirportOccupancy, getCombatMissions, getConvoys, getDcsar, getDbuildCatalog, getDbuildPlacements, getElintContacts, getFeed, getFrontlineZones, getHidcLogisticsAlerts, getLogisticsRouteVisibility, getMissions, getPilotUnlocks, getServerTime, getTankerOptions, moveGroundGroups, previewGroundRoute, purchaseAirportLogistics, setAirportLogisticsRoutePriority, getProductionPoints, getShipPositions, getSpawnOptions, getWebSpawnMarkers, requestProductionPointUpgrade, retrieveProductionPointCrates, spawnAirportInfantry, spawnAirportCrate, spawnAirportCrateBundle, spawnMapAction, spawnTanker, updateAirportOrder } from '../services/api';
 import ZoneMissionCard from './map/ZoneMissionCard';
 import LiveFeedPanel from './map/LiveFeedPanel';
 import MapFilterBar from './map/MapFilterBar';
@@ -686,87 +685,6 @@ function formatSpawnBannerName(keyword) {
 const TANKER_MIN_DIST_NM = 45;
 const TANKER_EXCLUSION_RADIUS_M = TANKER_MIN_DIST_NM * 1852;
 const TANKER_ROUTE_COLOR = '#22d3ee';
-const TANKER_ROUTE_ALTITUDE_FT = 150000;
-const TANKER_ROUTE_ALTITUDE_M = TANKER_ROUTE_ALTITUDE_FT * 0.3048;
-const TANKER_ROUTE_TUBE_RADIUS_M = 85;
-const TANKER_ROUTE_ENDPOINT_RADIUS_M = 180;
-const TANKER_ROUTE_ENDPOINT_COLOR = '#0b5568';
-const TANKER_KC135_ROUTE_CLEARANCE_M = TANKER_ROUTE_TUBE_RADIUS_M + 120;
-
-function formatTankerRouteLabel(route) {
-  if (!route) return 'Tanker';
-  const parts = [route.label || route.keyword || 'Tanker'];
-  if (route.platform) parts.push(route.platform);
-  if (route.tacan) parts.push(`TCN ${route.tacan}`);
-  if (Number.isFinite(route.altitude_ft)) parts.push(`${Math.round(route.altitude_ft)} ft`);
-  if (Number.isFinite(route.speed_kt)) parts.push(`${Math.round(route.speed_kt)} kts`);
-  if (Number.isFinite(route.distance_nm)) parts.push(`${route.distance_nm.toFixed(1)} NM`);
-  parts.push(`FL${Math.round(TANKER_ROUTE_ALTITUDE_FT / 100)}`);
-  return parts.join(' • ');
-}
-
-function normalizeTankerLatLon(lat, lon) {
-  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
-  let nextLat = lat;
-  let nextLon = lon;
-  if (Math.abs(nextLat) <= Math.PI && Math.abs(nextLon) <= (2 * Math.PI)) {
-    nextLat = (nextLat * 180) / Math.PI;
-    nextLon = (nextLon * 180) / Math.PI;
-  }
-  return { lat: nextLat, lon: nextLon };
-}
-
-function addTankerRouteEndpointCircle(group, map, lon, lat, altMeters) {
-  if (!group || !map) return null;
-  const merc = maplibregl.MercatorCoordinate.fromLngLat([lon, lat], altMeters);
-  const scaleMerc = maplibregl.MercatorCoordinate.fromLngLat([lon, lat], 0);
-  const radius = scaleMerc.meterInMercatorCoordinateUnits() * TANKER_ROUTE_ENDPOINT_RADIUS_M;
-  const geometry = new THREE.SphereGeometry(1, 20, 16);
-  const material = new THREE.MeshPhongMaterial({
-    color: TANKER_ROUTE_ENDPOINT_COLOR,
-    emissive: new THREE.Color(TANKER_ROUTE_ENDPOINT_COLOR),
-    emissiveIntensity: 0.06,
-    transparent: false,
-    opacity: 1,
-    depthTest: true,
-    depthWrite: true,
-  });
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.position.set(merc.x, merc.y, merc.z);
-  mesh.scale.set(radius, radius, radius);
-  mesh.renderOrder = 10;
-  mesh.userData.disposeGeometry = true;
-  group.add(mesh);
-  return mesh;
-}
-
-function buildTankerRouteFeatures(routes) {
-  const lineFeatures = [];
-
-  (routes || []).forEach((route) => {
-    const wp1Raw = route?.wp1;
-    const wp2Raw = route?.wp2;
-    if (!wp1Raw || !wp2Raw) return;
-    const wp1 = normalizeTankerLatLon(Number(wp1Raw.lat), Number(wp1Raw.lon));
-    const wp2 = normalizeTankerLatLon(Number(wp2Raw.lat), Number(wp2Raw.lon));
-    if (!wp1 || !wp2) return;
-
-    lineFeatures.push({
-      type: 'Feature',
-      geometry: {
-        type: 'LineString',
-        coordinates: [[wp1.lon, wp1.lat], [wp2.lon, wp2.lat]],
-      },
-      properties: {
-        id: route.id || route.keyword || 'tanker',
-        label: formatTankerRouteLabel(route),
-        keyword: route.keyword || '',
-      },
-    });
-  });
-
-  return { lineFeatures };
-}
 
 const SPAWN_MENU_SECTIONS = [
   {
@@ -2274,7 +2192,6 @@ function FlatMapView({
   tankerPlacementActive,
   onTankerPlace,
   tankerWp1,
-  tankerRoutes,
   elintContacts,
   orderAlerts = {},
   onMapReady,
@@ -2692,31 +2609,6 @@ function FlatMapView({
           </>
         )}
 
-        {(tankerRoutes || []).map((route) => {
-          const wp1 = normalizeTankerLatLon(Number(route?.wp1?.lat), Number(route?.wp1?.lon));
-          const wp2 = normalizeTankerLatLon(Number(route?.wp2?.lat), Number(route?.wp2?.lon));
-          if (!wp1 || !wp2) return null;
-          const routeKey = route.id || route.keyword || `${wp1.lat},${wp1.lon}`;
-          return (
-            <>
-              <Polyline
-                key={`tanker-route-line-${routeKey}`}
-                positions={[[wp1.lat, wp1.lon], [wp2.lat, wp2.lon]]}
-                pathOptions={{
-                  color: TANKER_ROUTE_COLOR,
-                  weight: 2,
-                  opacity: 0.35,
-                  dashArray: '10,8',
-                }}
-              >
-                <Tooltip sticky opacity={0.95}>
-                  {`${formatTankerRouteLabel(route)} (ground track)`}
-                </Tooltip>
-              </Polyline>
-            </>
-          );
-        })}
-
         {(crateClusters || []).map((cluster) => {
           if (!Number.isFinite(cluster?.lat) || !Number.isFinite(cluster?.lon)) return null;
           return (
@@ -2835,7 +2727,6 @@ function MapLibreFlatMapView({
   tankerPlacementActive,
   onTankerPlace,
   tankerWp1,
-  tankerRoutes,
   elintContacts,
   mapMaxZoom,
   orderAlerts = {},
@@ -2861,7 +2752,6 @@ function MapLibreFlatMapView({
   const LOGISTICS_ROUTE_RADIUS_METERS = 120;
   const LOGISTICS_C130_MODEL_SIZE_METERS = 110;
   const LOGISTICS_CH47_MODEL_SIZE_METERS = 92;
-  const TANKER_KC135_MODEL_SIZE_METERS = 125;
   const LOGISTICS_CONVOY_MODEL_SIZE_METERS = 120;
   const AIRLIFT_C130_MODEL_SIZE_METERS = 92;
   const AIRLIFT_CH47_MODEL_SIZE_METERS = 78;
@@ -2913,7 +2803,6 @@ function MapLibreFlatMapView({
     routes: [],
     c130Template: null,
     ch47Template: null,
-    kc135Template: null,
     convoyTemplate: null,
     planeLoaderPromise: null,
   });
@@ -3413,11 +3302,6 @@ function MapLibreFlatMapView({
     };
   }, [tankerWp1]);
 
-  const fcTankerRoutes = useMemo(() => {
-    const { lineFeatures } = buildTankerRouteFeatures(tankerRoutes);
-    return { type: 'FeatureCollection', features: lineFeatures };
-  }, [tankerRoutes]);
-
   // HIDC "Trasporto cargo": the pilot's queued transports in the shortest order (backend hidcCargoMissions.js).
   const cargoRouteStops = hidcCampaign?.cargo?.mine?.route?.stops;
   const fcCargoRoute = useMemo(() => {
@@ -3495,7 +3379,7 @@ function MapLibreFlatMapView({
 
     try {
 
-    if (!showAto && !showLogistics && !showConvoys && !showAirliftPlayers && !(tankerRoutes || []).length) {
+    if (!showAto && !showLogistics && !showConvoys && !showAirliftPlayers) {
       commitNext();
       return;
     }
@@ -3799,7 +3683,7 @@ function MapLibreFlatMapView({
       console.error('Failed to rebuild 3D map overlays:', error);
       discardNext();
     }
-  }, [zones, showAto, selectedZoneId, showLogistics, logisticsMissions, logisticsFrontlineAirportIds, airportsById, showConvoys, convoys, showAirliftPlayers, airliftPlayers, tankerRoutes, disposeThreeNode, applyZoneDomePose]);
+  }, [zones, showAto, selectedZoneId, showLogistics, logisticsMissions, logisticsFrontlineAirportIds, airportsById, showConvoys, convoys, showAirliftPlayers, airliftPlayers, disposeThreeNode, applyZoneDomePose]);
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
@@ -4002,13 +3886,11 @@ function MapLibreFlatMapView({
             loader.loadAsync(c130ModelUrl),
             loader.loadAsync(ch47ModelUrl),
             loader.loadAsync(t72ModelUrl),
-            loader.loadAsync(kc135ModelUrl),
           ])
             .then((results) => {
               const c130Result = results[0];
               const ch47Result = results[1];
               const t72Result = results[2];
-              const kc135Result = results[3];
               if (c130Result.status === 'fulfilled') {
                 domes3dRef.current.c130Template = prepareTemplate(c130Result.value);
               } else {
@@ -4023,11 +3905,6 @@ function MapLibreFlatMapView({
                 domes3dRef.current.convoyTemplate = prepareTemplate(t72Result.value);
               } else {
                 console.error('Failed to load T72 model:', t72Result.reason);
-              }
-              if (kc135Result.status === 'fulfilled') {
-                domes3dRef.current.kc135Template = prepareTemplate(kc135Result.value);
-              } else {
-                console.error('Failed to load KC-135 model:', kc135Result.reason);
               }
               rebuildThreeDomes();
               map.triggerRepaint();
@@ -4567,7 +4444,6 @@ function MapLibreFlatMapView({
 
       addGeoSource('tanker-exclusion-ring-src', fcTankerExclusionRing);
       addGeoSource('tanker-wp1-point-src', fcTankerWp1Point);
-      addGeoSource('tanker-routes-src', fcTankerRoutes);
       addGeoSource('dbuild-markers-src', fcDbuildMarkers);
 
       map.addLayer({
@@ -4601,32 +4477,6 @@ function MapLibreFlatMapView({
           'circle-stroke-color': '#ffffff',
           'circle-stroke-width': 2,
         },
-      });
-
-      map.addLayer({
-        id: 'tanker-routes-line-layer',
-        type: 'line',
-        source: 'tanker-routes-src',
-        layout: {
-          'line-cap': 'round',
-          'line-join': 'round',
-        },
-        paint: {
-          'line-color': TANKER_ROUTE_COLOR,
-          'line-width': 14,
-          'line-opacity': 0.001,
-        },
-      });
-
-      map.on('mousemove', 'tanker-routes-line-layer', (event) => {
-        map.getCanvas().style.cursor = 'pointer';
-        const feature = event?.features?.[0];
-        const label = feature?.properties?.label || 'Tanker route';
-        showHoverPopup(event.lngLat, `<div style="font-size:11px;font-weight:600;">${label}</div>`);
-      });
-      map.on('mouseleave', 'tanker-routes-line-layer', () => {
-        if (!placementActive) map.getCanvas().style.cursor = '';
-        hideHoverPopup();
       });
 
       addGeoSource('cargo-route-src', fcCargoRoute);
@@ -5250,26 +5100,6 @@ function MapLibreFlatMapView({
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return undefined;
-
-    const applyTankerRouteData = () => {
-      const routesSource = map.getSource('tanker-routes-src');
-      if (routesSource?.setData) routesSource.setData(fcTankerRoutes);
-    };
-
-    if (map.isStyleLoaded() || map.getSource('tanker-routes-src')) {
-      applyTankerRouteData();
-      return undefined;
-    }
-
-    map.once('load', applyTankerRouteData);
-    return () => {
-      map.off('load', applyTankerRouteData);
-    };
-  }, [fcTankerRoutes]);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return undefined;
     const applyCargoRoute = () => {
       const source = map.getSource('cargo-route-src');
       if (source?.setData) source.setData(fcCargoRoute);
@@ -5677,7 +5507,6 @@ export default function FrontlineMap({ language = 'en', tacticalMapId, airportsD
   // Pilot level unlocks (GET /api/hidc/unlocks): locks CAP/CAS/.../tanker in the right-click menu.
   const [pilotUnlocks, setPilotUnlocks] = useState(null);
   const [tankerOptions, setTankerOptions] = useState([]);
-  const [tankerRoutes, setTankerRoutes] = useState([]);
   const [elintContacts, setElintContacts] = useState([]);
   const [shipPositions, setShipPositions] = useState([]);
   const [tankerMode, setTankerMode] = useState(null);
@@ -5917,7 +5746,7 @@ export default function FrontlineMap({ language = 'en', tacticalMapId, airportsD
   // Initial load of Production Points + spawn catalog (DCORE bridge)
   useEffect(() => {
     let cancelled = false;
-    Promise.allSettled([getProductionPoints(), getSpawnOptions(), getTankerOptions(), getTankerRoutes(), getShipPositions(), getWebSpawnMarkers(), getDbuildCatalog(), getDbuildPlacements(), getElintContacts()]).then(([ppResult, optionsResult, tankerOptionsResult, tankerRoutesResult, shipPositionsResult, markersResult, dbuildCatalogResult, dbuildPlacementsResult, elintResult]) => {
+    Promise.allSettled([getProductionPoints(), getSpawnOptions(), getTankerOptions(), getShipPositions(), getWebSpawnMarkers(), getDbuildCatalog(), getDbuildPlacements(), getElintContacts()]).then(([ppResult, optionsResult, tankerOptionsResult, shipPositionsResult, markersResult, dbuildCatalogResult, dbuildPlacementsResult, elintResult]) => {
       if (cancelled) return;
       if (ppResult.status === 'fulfilled') {
         const list = ppResult.value?.productionPoints || ppResult.value;
@@ -5933,10 +5762,6 @@ export default function FrontlineMap({ language = 'en', tacticalMapId, airportsD
       if (tankerOptionsResult.status === 'fulfilled' && tankerOptionsResult.value) {
         const list = tankerOptionsResult.value?.tankers || tankerOptionsResult.value;
         if (Array.isArray(list)) setTankerOptions(list);
-      }
-      if (tankerRoutesResult.status === 'fulfilled' && tankerRoutesResult.value) {
-        const list = tankerRoutesResult.value?.routes || tankerRoutesResult.value;
-        if (Array.isArray(list)) setTankerRoutes(list);
       }
       if (elintResult.status === 'fulfilled' && Array.isArray(elintResult.value?.contacts)) {
         setElintContacts(elintResult.value.contacts);
@@ -5975,11 +5800,6 @@ export default function FrontlineMap({ language = 'en', tacticalMapId, airportsD
     const unsubscribeMarkers = socketService.on('web-spawn-markers:updated', (data) => {
       const list = data?.markers || data;
       if (Array.isArray(list)) setWebSpawnMarkers(list);
-    });
-
-    const unsubscribeTankerRoutes = socketService.on('tanker-routes:updated', (data) => {
-      const list = data?.routes || data;
-      if (Array.isArray(list)) setTankerRoutes(list);
     });
 
     const unsubscribeElint = socketService.on('elint-contacts:updated', (data) => {
@@ -6032,7 +5852,6 @@ export default function FrontlineMap({ language = 'en', tacticalMapId, airportsD
     return () => {
       unsubscribePp && unsubscribePp();
       unsubscribeMarkers && unsubscribeMarkers();
-      unsubscribeTankerRoutes && unsubscribeTankerRoutes();
       unsubscribeElint && unsubscribeElint();
       unsubscribeShipPositions && unsubscribeShipPositions();
       unsubscribeDbuildPlacements && unsubscribeDbuildPlacements();
@@ -7632,7 +7451,6 @@ export default function FrontlineMap({ language = 'en', tacticalMapId, airportsD
   const mapShipsWithDebug = useMemo(() => withDebug(shipPositions, debugMarkers.ships), [shipPositions, debugMarkers]);
   const mapCrateClustersWithDebug = useMemo(() => withDebug(crateClusters, debugMarkers.crateClusters), [crateClusters, debugMarkers]);
   const mapDbuildMarkersWithDebug = useMemo(() => withDebug(dbuildMapMarkers, debugMarkers.dbuildMarkers), [dbuildMapMarkers, debugMarkers]);
-  const mapTankerRoutesWithDebug = useMemo(() => withDebug(tankerRoutes, debugMarkers.tankerRoutes), [tankerRoutes, debugMarkers]);
   const mapAirliftSitesWithDebug = useMemo(
     () => withDebug(isSyriaCampaign ? (hidcAirlift?.sites || []) : [], debugMarkers.airliftSites),
     [isSyriaCampaign, hidcAirlift, debugMarkers]
@@ -7883,7 +7701,6 @@ export default function FrontlineMap({ language = 'en', tacticalMapId, airportsD
                       tankerPlacementActive={Boolean(tankerMode)}
                       onTankerPlace={handleTankerPlace}
                       tankerWp1={tankerWp1}
-                      tankerRoutes={mapTankerRoutesWithDebug}
                       elintContacts={isSyriaCampaign && filters.showSams ? elintContacts : NO_ELINT_CONTACTS}
                       orderAlerts={airportOrderAlerts}
                       onMapReady={notifyMapReady}
@@ -7947,7 +7764,6 @@ export default function FrontlineMap({ language = 'en', tacticalMapId, airportsD
                       tankerPlacementActive={Boolean(tankerMode)}
                       onTankerPlace={handleTankerPlace}
                       tankerWp1={tankerWp1}
-                      tankerRoutes={mapTankerRoutesWithDebug}
                       elintContacts={isSyriaCampaign && filters.showSams ? elintContacts : NO_ELINT_CONTACTS}
                       orderAlerts={airportOrderAlerts}
                       onMapReady={notifyMapReady}
