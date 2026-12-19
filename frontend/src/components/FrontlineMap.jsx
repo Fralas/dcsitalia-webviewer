@@ -14,7 +14,7 @@ import c130ModelUrl from '../assets/3D/yc-130prototype_of_c-130.glb';
 import ch47ModelUrl from '../assets/3D/ch47.glb';
 import t72ModelUrl from '../assets/3D/t90.glb';
 import kc135ModelUrl from '../assets/3D/kc-135_dcs_world.glb';
-import { Ambulance, Blend, Box, Boxes, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ChessRook, Clock3, Coins, Forklift, Fuel, Hammer, Helicopter, MapPin, PersonStanding, Radio, Satellite, X } from 'lucide-react';
+import { Ambulance, Blend, Box, Boxes, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock3, Coins, Forklift, Fuel, Helicopter, MapPin, PersonStanding, Radio, Satellite, X } from 'lucide-react';
 import InlineError from './InlineError';
 import frontlineZones from '../config/frontlineZones.json';
 import { getDefaultTacticalMap, getTacticalMapByCampaignId } from '../config/tacticalMaps';
@@ -98,9 +98,6 @@ const MAPLIBRE_AIRPORT_DOT_RADIUS = [
   8, 5,
   10, 5.4,
 ];
-const MAPLIBRE_DBUILD_HAMMER_WHITE_IMAGE_ID = 'dbuild-hammer-white';
-const MAPLIBRE_DBUILD_HAMMER_GREEN_IMAGE_ID = 'dbuild-hammer-green';
-const MAPLIBRE_DBUILD_ROOK_BLUE_IMAGE_ID = 'dbuild-rook-blue';
 const MAPLIBRE_CRATE_BOX_IMAGE_ID = 'crate-box-icon';
 const MAPLIBRE_CRATE_BOXES_IMAGE_ID = 'crate-boxes-icon';
 const MAPLIBRE_SHIP_BLUE_IMAGE_ID = 'ship-icon-blue';
@@ -645,6 +642,8 @@ const MAP_ICON_PP_FRAME = 36;
 const MAP_ICON_CRATE_SIZE = 22;
 const MAP_ICON_CRATE_FRAME = 28;
 const MAPLIBRE_PP_ICON_SIZE = ['interpolate', ['linear'], ['zoom'], 5, 0.85, 8, 1.1, 11, 1.35];
+// DBUILD markers share the production point marker size (same icon family).
+const MAPLIBRE_DBUILD_ICON_SIZE = MAPLIBRE_PP_ICON_SIZE;
 const MAPLIBRE_CRATE_ICON_SIZE = 1.02;
 const MAP_ICON_SHIP_SIZE = 18;
 const MAP_ICON_SHIP_FRAME = 24;
@@ -1278,22 +1277,83 @@ async function ensureMapLibreDcsarIconImages(map) {
   }
 }
 
-function buildDbuildSvgMarkup(kind) {
-  const defs = {
-    'hammer-white': { Icon: Hammer, color: '#ffffff' },
-    'hammer-green': { Icon: Hammer, color: '#22c55e' },
-    'rook-blue': { Icon: ChessRook, color: '#3b82f6' },
-  };
-  const def = defs[kind] || defs['hammer-white'];
-  const IconComponent = def.Icon;
-  return renderToStaticMarkup(
-    <IconComponent
-      size={24}
-      color={def.color}
-      strokeWidth={2.3}
-      style={{ filter: 'drop-shadow(0 0 3px rgba(0,0,0,0.8))' }}
-    />
-  );
+// DBUILD markers, same family as the production points: outline glyph per module type (24-unit grid, dark halo,
+// translucent dark fill) and four segments under it for the build state.
+// built = BLUE glyph, full BLUE bar; active = BLUE glyph, amber segments for the crates delivered; draft = grey glyph,
+// empty bar.
+const DBUILD_TYPES = ['farp', 'ewr', 'nasams', 'rapier', 'l118', 'mortar', 'generic'];
+const DBUILD_STATUSES = ['built', 'active', 'draft'];
+const DBUILD_SEGMENTS = 4;
+const DBUILD_COLORS = { glyph: '#60a5fa', draft: '#94a3b8', progress: '#f59e0b', empty: 'rgba(148,163,184,0.28)' };
+
+// Shapes of each glyph: closed shapes get the dark fill, lines only the stroke.
+const DBUILD_GLYPHS = {
+  farp: { shapes: ['<circle cx="12" cy="12" r="9.5"/>'], lines: ['M8.5 7.5v9M15.5 7.5v9M8.5 12h7'] },
+  ewr: { // radar dish
+    shapes: ['<path d="M3.5 10.5a7.5 7.5 0 0 0 10 10Z"/>'],
+    lines: ['M8.5 15.5l3.5-3.5', 'M3.5 21h5', 'M16.5 13.5a6 6 0 0 0-6-6', 'M20.5 13.5a10 10 0 0 0-10-10'],
+  },
+  nasams: { shapes: ['<path d="M7.5 3l2.5 3.5V17l1.5 3.5h-8L5 17V6.5Z"/>', '<path d="M16.5 3l2.5 3.5V17l1.5 3.5h-8L14 17V6.5Z"/>'], lines: [] },
+  rapier: { shapes: ['<path d="M12 2l3 4V16.5l2 4.5h-10l2-4.5V6Z"/>'], lines: [] },
+  l118: {
+    shapes: ['<path d="M6 13.5L19.8 3.6l1.6 2.2L8.1 16.4Z"/>', '<circle cx="7.5" cy="17" r="3.8"/>'],
+    lines: ['M11 18.5l10 2.8'],
+  },
+  mortar: { shapes: ['<path d="M8.5 18.5L14 3.5l3 1.1-5.5 15Z"/>'], lines: ['M3.5 21h11', 'M15.2 11.5l4.3 9.5'] },
+  generic: { shapes: ['<path d="M4 21V10l8-6.5 8 6.5v11Z"/>'], lines: ['M10 21v-5.5h4V21'] },
+};
+
+function dbuildMarkerType(buildType) {
+  const type = String(buildType || '').toLowerCase();
+  return DBUILD_TYPES.includes(type) ? type : 'generic';
+}
+
+function dbuildMarkerStatus(status) {
+  if (status === 'built') return 'built';
+  if (status === 'draft') return 'draft';
+  return 'active';
+}
+
+/** Segments filled for an active build (0..DBUILD_SEGMENTS), from the share of crates delivered. */
+function dbuildMarkerStep(progress) {
+  return Math.round(Math.max(0, Math.min(1, Number(progress) || 0)) * DBUILD_SEGMENTS);
+}
+
+function buildDbuildMarkerSvg(type, status, step = 0) {
+  const glyph = DBUILD_GLYPHS[type] || DBUILD_GLYPHS.generic;
+  const color = status === 'draft' ? DBUILD_COLORS.draft : DBUILD_COLORS.glyph;
+  const shapes = glyph.shapes.join('');
+  const lines = glyph.lines.map((d) => `<path d="${d}"/>`).join('');
+  const halo = `<g fill="none" stroke="#0b1220" stroke-opacity="0.75" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">${shapes}${lines}</g>`;
+  const body = `<g fill="#0b1220" fill-opacity="0.35" stroke="${color}" stroke-width="2.2" stroke-linejoin="round">${shapes}</g>`
+    + `<g fill="none" stroke="${color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${lines}</g>`;
+  let filled = 0;
+  if (status === 'built') filled = DBUILD_SEGMENTS;
+  else if (status === 'active') filled = step;
+  const segmentFill = status === 'built' ? DBUILD_COLORS.glyph : DBUILD_COLORS.progress;
+  const segments = Array.from({ length: DBUILD_SEGMENTS }, (_, index) => (
+    `<rect x="${(6.5 + index * 7.5).toFixed(1)}" y="37.5" width="5.5" height="5" rx="2" fill="${index < filled ? segmentFill : DBUILD_COLORS.empty}" stroke="#0b1220" stroke-width="1.3"/>`
+  )).join('');
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="46" viewBox="0 0 40 46"><g transform="translate(8 3)">${halo}${body}</g>${segments}</svg>`;
+}
+
+function dbuildMarkerImageId(buildType, status, progress = null) {
+  const state = dbuildMarkerStatus(status);
+  const step = state === 'active' ? `-${dbuildMarkerStep(progress)}` : '';
+  return `dbuild-${dbuildMarkerType(buildType)}-${state}${step}`;
+}
+
+/** Share of the crates delivered on a DBUILD site (crate_count / required_crates, else per category), or null. */
+function dbuildSiteProgress(site) {
+  if (!site) return null;
+  const required = Number(site.required_crates);
+  if (required > 0 && Number.isFinite(Number(site.crate_count))) return Math.min(1, Number(site.crate_count) / required);
+  const need = Object.entries(site.required_categories || {});
+  if (need.length === 0) return null;
+  const total = need.reduce((sum, [, n]) => sum + (Number(n) || 0), 0);
+  if (total <= 0) return null;
+  const have = need.reduce((sum, [cat, n]) => sum + Math.min(Number(n) || 0, Number(site.category_counts?.[cat]) || 0), 0);
+  return have / total;
 }
 
 function buildCrateSvgMarkup(kind) {
@@ -1309,11 +1369,13 @@ function buildCrateSvgMarkup(kind) {
 }
 
 async function ensureMapLibreDbuildAndCrateIconImages(map) {
-  const dbuildDefs = [
-    { id: MAPLIBRE_DBUILD_HAMMER_WHITE_IMAGE_ID, kind: 'hammer-white' },
-    { id: MAPLIBRE_DBUILD_HAMMER_GREEN_IMAGE_ID, kind: 'hammer-green' },
-    { id: MAPLIBRE_DBUILD_ROOK_BLUE_IMAGE_ID, kind: 'rook-blue' },
-  ];
+  const dbuildDefs = DBUILD_TYPES.flatMap((type) => DBUILD_STATUSES.flatMap((status) => {
+    const steps = status === 'active' ? Array.from({ length: DBUILD_SEGMENTS + 1 }, (_, step) => step) : [0];
+    return steps.map((step) => ({
+      id: dbuildMarkerImageId(type, status, step / DBUILD_SEGMENTS),
+      svg: () => buildDbuildMarkerSvg(type, status, step),
+    }));
+  }));
   const crateDefs = [
     { id: MAPLIBRE_CRATE_BOX_IMAGE_ID, kind: 'box' },
     { id: MAPLIBRE_CRATE_BOXES_IMAGE_ID, kind: 'boxes' },
@@ -1321,44 +1383,20 @@ async function ensureMapLibreDbuildAndCrateIconImages(map) {
 
   for (const def of [...dbuildDefs, ...crateDefs]) {
     if (map.hasImage(def.id)) continue;
-    const svg = def.kind === 'box' || def.kind === 'boxes'
-      ? buildCrateSvgMarkup(def.kind)
-      : buildDbuildSvgMarkup(def.kind);
+    const svg = def.svg ? def.svg() : buildCrateSvgMarkup(def.kind);
     const image = await loadSvgAsImage(svg);
     map.addImage(def.id, image, { pixelRatio: 2 });
   }
 }
 
-function createDbuildMapIcon(kind, selected = false) {
-  const defs = {
-    'hammer-white': { Icon: Hammer, color: '#ffffff' },
-    'hammer-green': { Icon: Hammer, color: '#22c55e' },
-    'rook-blue': { Icon: ChessRook, color: '#3b82f6' },
-  };
-  const def = defs[kind] || defs['hammer-white'];
-  const IconComponent = def.Icon;
-  const html = renderToStaticMarkup(
-    <div
-      style={{
-        width: '28px',
-        height: '28px',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        borderRadius: '999px',
-        border: selected ? '2px solid #facc15' : 'none',
-        boxShadow: selected ? '0 0 0 2px rgba(250, 204, 21, 0.35)' : 'none',
-      }}
-    >
-      <IconComponent size={22} color={def.color} strokeWidth={2.3} style={{ filter: 'drop-shadow(0 0 3px rgba(0,0,0,0.8))' }} />
-    </div>
-  );
-
+function createDbuildMapIcon(marker, selected = false) {
+  const svg = buildDbuildMarkerSvg(dbuildMarkerType(marker?.buildType), dbuildMarkerStatus(marker?.status), dbuildMarkerStep(marker?.progress));
+  const html = `<div style="width:30px;height:34px;display:flex;align-items:center;justify-content:center;border-radius:8px;${selected ? 'box-shadow:0 0 0 2px #facc15;' : ''}"><img src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}" width="26" height="30" alt=""/></div>`;
   return divIcon({
     html,
     className: 'dbuild-map-icon',
-    iconSize: [28, 28],
-    iconAnchor: [14, 14],
+    iconSize: [30, 34],
+    iconAnchor: [15, 17],
   });
 }
 
@@ -1387,44 +1425,54 @@ function createCrateClusterIcon(kind) {
   });
 }
 
-// Production point marker: muted factory (coalition colour, dark halo) with one pip per level underneath.
-// Filled pips = current level, amber pip = level being upgraded, empty pips = levels still to build.
+// Production point marker: muted factory (coalition colour, dark halo), stock pips underneath, amber badge while
+// upgrading.
 const PP_MARKER_COLORS = { 'pp-blue': '#60a5fa', 'pp-red': '#f87171', 'pp-white': '#94a3b8' };
+// Pips under the factory = stock: one pip per level (each level holds PP_STOCK_PER_LEVEL crates), a pip lights up
+// for every full PP_STOCK_PER_LEVEL in stock. Level 1: one pip (empty or full); level 2: one lit at 6, two at 12...
+const PP_STOCK_PER_LEVEL = 6;
 const PP_MARKER_MAX_PIPS = 5;
-const PP_FACTORY_PATH = 'M2 20a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8l-7 5V8l-7 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z';
 
 function productionPointPips(pp) {
-  const max = Math.max(1, Math.min(PP_MARKER_MAX_PIPS, Math.floor(Number(pp?.max_level ?? pp?.maxLevel) || 3)));
-  const level = Math.max(0, Math.min(max, Math.floor(Number(pp?.level) || 0)));
-  return { level, max, upgrading: pp?.upgrading === true || pp?.upgrading === 1 };
+  const level = Math.floor(Number(pp?.level) || 0);
+  const pips = Math.max(1, Math.min(PP_MARKER_MAX_PIPS, level));
+  const maxStock = Number(pp?.max_stock ?? pp?.maxStock) || 0;
+  const perPip = maxStock > 0 ? maxStock / pips : PP_STOCK_PER_LEVEL;
+  const stock = Math.max(0, Number(pp?.stock) || 0);
+  const filled = Math.min(pips, Math.floor(stock / perPip));
+  return { pips, filled, upgrading: pp?.upgrading === true || pp?.upgrading === 1 };
 }
 
-function productionPointMarkerImageId(kind, { level, max, upgrading }) {
-  return `pp-marker-${PP_MARKER_COLORS[kind] ? kind : 'pp-white'}-${level}-${max}${upgrading ? '-u' : ''}`;
+function productionPointMarkerImageId(kind, { pips, filled, upgrading }) {
+  return `pp-marker-${PP_MARKER_COLORS[kind] ? kind : 'pp-white'}-${filled}-${pips}${upgrading ? '-u' : ''}`;
 }
 
-function buildProductionPointMarkerSvg(kind, { level, max, upgrading }) {
+const PP_FACTORY_PATH = 'M2 20a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8l-7 5V8l-7 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z';
+
+function buildProductionPointMarkerSvg(kind, { pips: count, filled, upgrading }) {
   const color = PP_MARKER_COLORS[kind] || PP_MARKER_COLORS['pp-white'];
   const width = 40;
   const spacing = 10;
-  const firstX = width / 2 - ((max - 1) * spacing) / 2;
-  const pips = Array.from({ length: max }, (_, index) => {
-    let fill = 'rgba(148,163,184,0.28)';
-    if (index < level) fill = color;
-    else if (upgrading && index === level) fill = '#f59e0b';
+  const firstX = width / 2 - ((count - 1) * spacing) / 2;
+  const pips = Array.from({ length: count }, (_, index) => {
+    const fill = index < filled ? color : 'rgba(148,163,184,0.28)';
     return `<circle cx="${(firstX + index * spacing).toFixed(1)}" cy="40" r="3.9" fill="${fill}" stroke="#0b1220" stroke-width="1.4"/>`;
   }).join('');
   const factory = `<g transform="translate(8 2) scale(1)"><path d="${PP_FACTORY_PATH}" fill="none" stroke="#0b1220" stroke-opacity="0.75" stroke-width="5" stroke-linejoin="round"/><path d="${PP_FACTORY_PATH}" fill="#0b1220" fill-opacity="0.35" stroke="${color}" stroke-width="2.4" stroke-linejoin="round"/></g>`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="46" viewBox="0 0 ${width} 46">${factory}${pips}</svg>`;
+  // Upgrade in progress: amber badge with an up chevron on the factory's top-right corner.
+  const upgrade = upgrading
+    ? '<circle cx="32" cy="7" r="6" fill="#f59e0b" stroke="#0b1220" stroke-width="1.6"/><path d="M29.2 8.6 L32 5.8 L34.8 8.6" fill="none" stroke="#0b1220" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>'
+    : '';
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="46" viewBox="0 0 ${width} 46">${factory}${upgrade}${pips}</svg>`;
 }
 
 async function ensureMapLibreProductionPointIconImages(map) {
   const defs = [];
   Object.keys(PP_MARKER_COLORS).forEach((kind) => {
-    for (let max = 1; max <= PP_MARKER_MAX_PIPS; max += 1) {
-      for (let level = 0; level <= max; level += 1) {
+    for (let count = 1; count <= PP_MARKER_MAX_PIPS; count += 1) {
+      for (let filled = 0; filled <= count; filled += 1) {
         [false, true].forEach((upgrading) => {
-          const pips = { level, max, upgrading };
+          const pips = { pips: count, filled, upgrading };
           defs.push({ id: productionPointMarkerImageId(kind, pips), svg: () => buildProductionPointMarkerSvg(kind, pips) });
         });
       }
@@ -2007,12 +2055,6 @@ function withResolvedProductionPointCoordinates(pp, zoneCoordsByName) {
   return pp;
 }
 
-function getDbuildIconKind(status) {
-  if (status === 'built') return 'rook-blue';
-  if (status === 'draft') return 'hammer-white';
-  return 'hammer-green';
-}
-
 function findNearestDbuildSite(sites, lat, lon, buildType, maxDistanceM = DBUILD_SITE_MATCH_RADIUS_M) {
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
   let best = null;
@@ -2041,18 +2083,18 @@ function buildDbuildMapMarkers(placements, sites, catalog) {
     if (placement.status === 'cancelled' || placement.status === 'failed') return;
 
     const label = placement.catalog?.label || catalogById.get(placement.build_type)?.label || placement.build_type || 'Build';
+    const liveSite = placement.live || findNearestDbuildSite(sites, placement.lat, placement.lon, placement.build_type);
     markers.push({
       id: `placement-${placement.id}`,
       lat: placement.lat,
       lon: placement.lon,
-      kind: getDbuildIconKind(placement.status),
+      buildType: placement.build_type,
       label,
       status: placement.status || 'draft',
+      progress: placement.status === 'built' ? null : dbuildSiteProgress(liveSite),
       placementId: placement.id,
       selectable: true,
     });
-
-    const liveSite = placement.live || findNearestDbuildSite(sites, placement.lat, placement.lon, placement.build_type);
     if (liveSite?.type && liveSite?.site_id) {
       matchedSiteKeys.add(`${liveSite.type}:${liveSite.site_id}`);
     }
@@ -2069,9 +2111,10 @@ function buildDbuildMapMarkers(placements, sites, catalog) {
       id: `site-${key}`,
       lat: site.lat,
       lon: site.lon,
-      kind: getDbuildIconKind(site.built ? 'built' : 'active'),
+      buildType: site.type,
       label,
       status: site.built ? 'built' : 'active',
+      progress: site.built ? null : dbuildSiteProgress(site),
       placementId: null,
       selectable: false,
       structureName: site.structure_name || null,
@@ -2701,7 +2744,7 @@ function FlatMapView({
             <Marker
               key={`dbuild-marker-${marker.id}`}
               position={[marker.lat, marker.lon]}
-              icon={createDbuildMapIcon(marker.kind, selected)}
+              icon={createDbuildMapIcon(marker, selected)}
               eventHandlers={marker.selectable && marker.placementId ? {
                 click: () => onDbuildPlacementSelect && onDbuildPlacementSelect(marker.placementId),
               } : undefined}
@@ -3334,7 +3377,7 @@ function MapLibreFlatMapView({
           placementId: marker.placementId || '',
           label: marker.label || 'Build',
           status: marker.status || 'draft',
-          kind: marker.kind || 'hammer-white',
+          markerIcon: dbuildMarkerImageId(marker.buildType, marker.status, marker.progress),
           selectable: marker.selectable ? 1 : 0,
           selected: marker.placementId && marker.placementId === selectedDbuildPlacementId ? 1 : 0,
           structureName: marker.structureName || '',
@@ -3750,126 +3793,6 @@ function MapLibreFlatMapView({
         nextGroup.add(modelRoot);
       });
     }
-
-    (tankerRoutes || []).forEach((route) => {
-      const wp1Raw = route?.wp1;
-      const wp2Raw = route?.wp2;
-      if (!wp1Raw || !wp2Raw) return;
-      const wp1 = normalizeTankerLatLon(Number(wp1Raw.lat), Number(wp1Raw.lon));
-      const wp2 = normalizeTankerLatLon(Number(wp2Raw.lat), Number(wp2Raw.lon));
-      if (!wp1 || !wp2) return;
-
-      const altMeters = TANKER_ROUTE_ALTITUDE_M;
-      const segments = 16;
-      const points = [];
-      for (let i = 0; i <= segments; i += 1) {
-        const t = i / segments;
-        const lat = wp1.lat + ((wp2.lat - wp1.lat) * t);
-        const lon = wp1.lon + ((wp2.lon - wp1.lon) * t);
-        const merc = maplibregl.MercatorCoordinate.fromLngLat([lon, lat], altMeters);
-        points.push(new THREE.Vector3(merc.x, merc.y, merc.z));
-      }
-
-      const curve = new THREE.CatmullRomCurve3(points);
-      const midMerc = maplibregl.MercatorCoordinate.fromLngLat(
-        [(wp1.lon + wp2.lon) / 2, (wp1.lat + wp2.lat) / 2],
-        0
-      );
-      const tubeRadius = midMerc.meterInMercatorCoordinateUnits() * TANKER_ROUTE_TUBE_RADIUS_M;
-      const tubeGeometry = new THREE.TubeGeometry(curve, segments, tubeRadius, 8, false);
-      const routeColor = TANKER_ROUTE_COLOR;
-      const routeMaterial = new THREE.MeshPhongMaterial({
-        color: routeColor,
-        emissive: new THREE.Color(routeColor),
-        emissiveIntensity: 0.22,
-        transparent: true,
-        opacity: 0.88,
-        depthTest: true,
-        depthWrite: true,
-      });
-      const routeMesh = new THREE.Mesh(tubeGeometry, routeMaterial);
-      routeMesh.userData.disposeGeometry = true;
-      routeMesh.renderOrder = 9;
-      nextGroup.add(routeMesh);
-
-      addTankerRouteEndpointCircle(nextGroup, map, wp1.lon, wp1.lat, altMeters);
-      addTankerRouteEndpointCircle(nextGroup, map, wp2.lon, wp2.lat, altMeters);
-
-      const kc135Template = domes3dRef.current.kc135Template || domes3dRef.current.c130Template;
-      if (kc135Template) {
-        const planeRoot = kc135Template.clone(true);
-        const seed = hashString(String(route.id || route.keyword || `${wp1.lat},${wp1.lon}`));
-        const t = 0.2 + ((seed % 61) / 100);
-        const latAtT = wp1.lat + ((wp2.lat - wp1.lat) * t);
-        const lonAtT = wp1.lon + ((wp2.lon - wp1.lon) * t);
-        const planeAltMeters = altMeters + TANKER_KC135_ROUTE_CLEARANCE_M;
-        const planeMerc = maplibregl.MercatorCoordinate.fromLngLat([lonAtT, latAtT], planeAltMeters);
-        const routeBearingDeg = computeBearingDeg([wp1.lat, wp1.lon], [wp2.lat, wp2.lon]);
-        const headingYaw = THREE.MathUtils.degToRad(routeBearingDeg) + Math.PI;
-        const modelScale = midMerc.meterInMercatorCoordinateUnits() * TANKER_KC135_MODEL_SIZE_METERS;
-        const routeOpacity = 0.88;
-        const routeColorThree = new THREE.Color(routeColor);
-
-        planeRoot.position.set(planeMerc.x, planeMerc.y, planeMerc.z);
-        planeRoot.scale.set(modelScale, modelScale, modelScale);
-        const headingQuat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), headingYaw);
-        const levelQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0, 'XYZ'));
-        planeRoot.quaternion.copy(headingQuat).multiply(levelQuat);
-        planeRoot.renderOrder = 12;
-
-        planeRoot.traverse((child) => {
-          if (child?.isMesh) {
-            child.frustumCulled = false;
-            if (Array.isArray(child.material)) {
-              child.material = child.material.map((mat) => {
-                if (!mat) return mat;
-                const material = typeof mat.clone === 'function' ? mat.clone() : mat;
-                material.depthTest = true;
-                material.depthWrite = true;
-                material.toneMapped = false;
-                if (material.color) {
-                  material.color = routeColorThree.clone();
-                }
-                if (material.emissive) {
-                  material.emissive = routeColorThree.clone();
-                  material.emissiveIntensity = 0.14;
-                }
-                material.transparent = true;
-                material.opacity = routeOpacity;
-                material.needsUpdate = true;
-                return material;
-              });
-            } else if (child.material) {
-              if (typeof child.material.clone === 'function') {
-                const material = child.material.clone();
-                material.depthTest = true;
-                material.depthWrite = true;
-                material.toneMapped = false;
-                if (material.color) {
-                  material.color = routeColorThree.clone();
-                }
-                if (material.emissive) {
-                  material.emissive = routeColorThree.clone();
-                  material.emissiveIntensity = 0.14;
-                }
-                material.transparent = true;
-                material.opacity = routeOpacity;
-                material.needsUpdate = true;
-                child.material = material;
-              } else {
-                child.material.depthTest = true;
-                child.material.depthWrite = true;
-                child.material.toneMapped = false;
-                child.material.transparent = true;
-                child.material.opacity = routeOpacity;
-              }
-            }
-          }
-        });
-
-        nextGroup.add(planeRoot);
-      }
-    });
 
     commitNext();
     } catch (error) {
@@ -4756,14 +4679,8 @@ function MapLibreFlatMapView({
         type: 'symbol',
         source: 'dbuild-markers-src',
         layout: {
-          'icon-image': [
-            'match',
-            ['get', 'kind'],
-            'rook-blue', MAPLIBRE_DBUILD_ROOK_BLUE_IMAGE_ID,
-            'hammer-green', MAPLIBRE_DBUILD_HAMMER_GREEN_IMAGE_ID,
-            MAPLIBRE_DBUILD_HAMMER_WHITE_IMAGE_ID,
-          ],
-          'icon-size': 0.95,
+          'icon-image': ['get', 'markerIcon'],
+          'icon-size': MAPLIBRE_DBUILD_ICON_SIZE,
           'icon-allow-overlap': true,
           'icon-ignore-placement': true,
         },
