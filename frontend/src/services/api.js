@@ -59,6 +59,11 @@ export async function getAirbaseStatus() {
   return fetchAPI('/airbases/status');
 }
 
+/** Advanced Base / LOGI HUB type and build progress per airbase name. */
+export async function getAirbaseBuilds() {
+  return fetchAPI('/airbases/builds');
+}
+
 /**
  * Get static airport catalog from backend config
  */
@@ -1198,6 +1203,7 @@ export default {
   getServerTime,
   getAirports,
   getAirbaseStatus,
+  getAirbaseBuilds,
   getAirportCatalog,
   getAirport,
   getAirportHistory,

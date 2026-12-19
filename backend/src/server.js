@@ -34,6 +34,7 @@ import { DOC, loadJson, loadJsonIfPresent, saveJson } from './db/jsonStore.js';
 import { SqliteSessionStore } from './db/sessionStore.js';
 import * as airbaseStatusParser from './services/airbaseStatusParser.js';
 import * as airbaseStatusManager from './services/airbaseStatusManager.js';
+import { normalizeAirbaseBuilds } from './services/airbaseBuilds.js';
 import * as discordAuth from './services/discordAuth.js';
 import { canAccessAtc, canAccessLidc, canEditChangelog, canEditWiki, canManageNoe, canTestDiscordNotify, requireFeatureFlag } from './config/featureAccess.js';
 import { authBypassMiddleware, isAuthBypassEnabled } from './config/authBypass.js';
@@ -2410,6 +2411,42 @@ const hidcCampaign = createHidcCampaign({
 hidcCampaign.registerRoutes(app);
 setInterval(() => hidcCampaign.tick(), 15 * 1000);
 
+// Advanced Base / LOGI HUB build state for the map (DCORE DMAS AdvanceBase_Status.json, rewritten every 60 s).
+let airbaseBuilds = {};
+let airbaseBuildsSignature = '';
+function loadAirbaseBuilds() {
+  const file = hidcCampaign.files?.buildStatus;
+  let raw = '';
+  try {
+    raw = file && fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+  } catch (error) {
+    console.error('Airbase builds read error:', error.message);
+    return;
+  }
+  if (raw === airbaseBuildsSignature) return;
+  let parsed;
+  try {
+    parsed = raw.trim() ? JSON.parse(raw) : {};
+  } catch {
+    return; // being written by DCS: the next change event reads it whole
+  }
+  airbaseBuildsSignature = raw;
+  airbaseBuilds = normalizeAirbaseBuilds(parsed);
+  io.emit('airbase:builds', airbaseBuilds);
+}
+loadAirbaseBuilds();
+if (hidcCampaign.files?.buildStatus) {
+  chokidar.watch(hidcCampaign.files.buildStatus, {
+    persistent: true,
+    ignoreInitial: true,
+    awaitWriteFinish: { stabilityThreshold: 500, pollInterval: 100 },
+  })
+    .on('add', loadAirbaseBuilds)
+    .on('change', loadAirbaseBuilds)
+    .on('unlink', loadAirbaseBuilds)
+    .on('error', (error) => console.error('Airbase builds watcher error:', error));
+}
+
 // "Collega il tuo account DCS" panel on Discord (services/discordLinkHelp.js): one message with a
 // button in DISCORD_LINK_CHANNEL_ID, guided DCSServerBot /linkme + live check of players.discord_id.
 const discordLinkHelp = createDiscordLinkHelp({
@@ -4603,6 +4640,13 @@ app.get('/api/airbases/status', (req, res) => {
 });
 
 /**
+ * GET /api/airbases/builds - Advanced Base / LOGI HUB type and build progress per airbase name
+ */
+app.get('/api/airbases/builds', (req, res) => {
+  res.json(airbaseBuilds);
+});
+
+/**
  * GET /api/airports/:id - Get specific airport data
  */
 app.get('/api/airports/:id', (req, res) => {
@@ -6206,6 +6250,7 @@ io.on('connection', (socket) => {
   // Send current data on connection
   socket.emit('data:initial', currentData);
   socket.emit('airbase:status', airbaseStatusManager.getAirbaseStatus());
+  socket.emit('airbase:builds', airbaseBuilds);
   socket.emit('missions:updated', {
     missions: historicalData.getActiveMissions()
   });

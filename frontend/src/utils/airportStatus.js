@@ -112,3 +112,24 @@ export function isAirportActiveOnMap(airport, airbaseStatus = null) {
   if (airport.isActive === false) return false;
   return airport.isActive !== false;
 }
+
+/**
+ * Advanced Base / LOGI HUB state of an airport (backend airbase:builds, keyed by DCS airbase name), or null.
+ * kind: 'logihub' | 'advbase' | 'building' | 'airport'. Airbases missing from the DCORE file are plain airports.
+ */
+export function getAirportBaseInfo(airport, airbaseBuilds = null) {
+  const row = airbaseBuilds && Object.keys(airbaseBuilds).length > 0
+    ? lookupAirbaseStatusValue(airport, airbaseBuilds)
+    : undefined;
+  if (row && typeof row === 'object') {
+    const kind = row.type === 'logihub' || row.type === 'advbase' || row.type === 'building' ? row.type : 'airport';
+    return {
+      kind,
+      code: row.code || '',
+      build: Array.isArray(row.build) ? row.build : null,
+      hub: row.hub && typeof row.hub === 'object' ? row.hub : null,
+      progress: Number.isFinite(Number(row.progress)) && row.progress != null ? Number(row.progress) : null,
+    };
+  }
+  return { kind: 'airport', code: '', build: null, hub: null, progress: null };
+}

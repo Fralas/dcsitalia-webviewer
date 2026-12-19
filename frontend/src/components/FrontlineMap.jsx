@@ -19,7 +19,8 @@ import InlineError from './InlineError';
 import frontlineZones from '../config/frontlineZones.json';
 import { getDefaultTacticalMap, getTacticalMapByCampaignId } from '../config/tacticalMaps';
 import { buildZoneConnections, getNeighborZoneIds, normalizeZoneId } from '../config/zoneConfini';
-import { getAirportCoalition, isAirportActiveOnMap } from '../utils/airportStatus';
+import { getAirportBaseInfo, getAirportCoalition, isAirportActiveOnMap } from '../utils/airportStatus';
+import { t as localeT } from '../utils/locale';
 import airports from '../config/airports';
 import { importantWeaponsAirports, importantWeaponsCarriers, importantWeaponsHeliports } from '../config/weapons';
 import tankIcon from '../assets/tank-icon.svg';
@@ -40,6 +41,8 @@ import MapActionContextMenu from './map/MapActionContextMenu';
 import ProductionPointPanel from './map/ProductionPointPanel';
 import ProductionPointRetrieveBanner from './map/ProductionPointRetrieveBanner';
 import HidcMapAirportHoverPointer from './map/HidcMapAirportHoverPointer';
+import HidcMapAirportBaseLabels from './map/HidcMapAirportBaseLabels';
+import AirportBuildStatus from './map/AirportBuildStatus';
 import HidcMapZoneNumberLabels from './map/HidcMapZoneNumberLabels';
 import HidcMapElintLabels from './map/HidcMapElintLabels';
 import HidcRegionBorders from './map/HidcRegionBorders';
@@ -1172,6 +1175,86 @@ function loadSvgAsImage(svgMarkup) {
     image.onerror = () => reject(new Error('Failed to load SVG icon image'));
     image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgMarkup)}`;
   });
+}
+
+// Airport markers, one family (coalition fill, dark outline): plain airport = circle, Advanced Base = diamond "A",
+// LOGI HUB = hexagon "L" (not "H": reads as heliport);
+// a build in progress (Advanced Base construction / LOGI HUB upgrade) adds a progress ring.
+const AIRPORT_BASE_FILL = { blue: '#2563eb', red: '#ef4444', neutral: '#e5e7eb' };
+const AIRPORT_BASE_KINDS = ['airport', 'advbase', 'logihub'];
+const AIRPORT_RING_STEPS = 12;
+const AIRPORT_RING_COLORS = { build: '#f59e0b', hub: '#22d3ee' };
+
+function airportBaseImageId(kind, coalition) {
+  return `airport-base-${kind}-${AIRPORT_BASE_FILL[coalition] ? coalition : 'neutral'}`;
+}
+
+function airportRingImageId(ringKind, progress) {
+  const step = Math.max(0, Math.min(AIRPORT_RING_STEPS, Math.round((Number(progress) || 0) * AIRPORT_RING_STEPS)));
+  return `airport-ring-${ringKind}-${step}`;
+}
+
+/** Panel subtitle: AIRPORT, ADVANCED BASE 03, LOGI HUB 00 (+ build in progress). */
+function airportBaseSubtitle(info) {
+  const kind = info?.kind || 'airport';
+  const code = info?.code ? ` ${info.code}` : '';
+  if (kind === 'logihub') return `${localeT('map.airportBase.logihub')}${code}`;
+  if (kind === 'advbase') return `${localeT('map.airportBase.advbase')}${code}`;
+  if (kind === 'building') return `${localeT('map.airportBase.airport')} · ${localeT('map.airportBase.building')}`;
+  return localeT('map.airportBase.airport');
+}
+
+/** MapLibre feature properties for the airport marker (airport.baseInfo from getAirportBaseInfo). */
+function airportBaseFeatureProps(airport) {
+  const info = airport?.baseInfo;
+  const kind = info?.kind || 'airport';
+  // An airport still building its Advanced Base is drawn as a plain airport (plus the progress ring).
+  const baseIcon = airportBaseImageId(AIRPORT_BASE_KINDS.includes(kind) ? kind : 'airport', airport.coalition);
+  let ringIcon = '';
+  if (info?.build) ringIcon = airportRingImageId('build', info.progress);
+  else if (info?.hub) ringIcon = airportRingImageId('hub', info.progress);
+  return { baseKind: kind, baseIcon, ringIcon };
+}
+
+function buildAirportBaseSvg(kind, coalition) {
+  const fill = AIRPORT_BASE_FILL[coalition] || AIRPORT_BASE_FILL.neutral;
+  const glyph = coalition === 'neutral' ? '#0b1220' : '#ffffff';
+  if (kind === 'airport') {
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40"><circle cx="20" cy="20" r="12" fill="${fill}" stroke="#0b1220" stroke-width="2.5"/><circle cx="20" cy="20" r="3.6" fill="${glyph}"/></svg>`;
+  }
+  const shape = kind === 'logihub'
+    ? '<polygon points="20,3 35,11.5 35,28.5 20,37 5,28.5 5,11.5"'
+    : '<polygon points="20,2 38,20 20,38 2,20"';
+  const letter = kind === 'logihub'
+    ? 'M16 13 V27 H25'
+    : 'M14.5 26.5 L20 13 L25.5 26.5 M16.6 21.8 H23.4';
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40">${shape} fill="${fill}" stroke="#0b1220" stroke-width="2.5" stroke-linejoin="round"/><path d="${letter}" stroke="${glyph}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>`;
+}
+
+function buildAirportRingSvg(step, color) {
+  const radius = 23;
+  const circumference = 2 * Math.PI * radius;
+  const arc = (step / AIRPORT_RING_STEPS) * circumference;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="56" height="56" viewBox="0 0 56 56"><circle cx="28" cy="28" r="${radius}" fill="none" stroke="rgba(0,0,0,0.6)" stroke-width="6"/><circle cx="28" cy="28" r="${radius}" fill="none" stroke="${color}" stroke-opacity="0.35" stroke-width="3" stroke-dasharray="3 3"/>${arc > 0 ? `<circle cx="28" cy="28" r="${radius}" fill="none" stroke="${color}" stroke-width="4" stroke-dasharray="${arc.toFixed(2)} ${circumference.toFixed(2)}" transform="rotate(-90 28 28)"/>` : ''}</svg>`;
+}
+
+async function ensureMapLibreAirportBaseImages(map) {
+  const defs = [];
+  AIRPORT_BASE_KINDS.forEach((kind) => {
+    Object.keys(AIRPORT_BASE_FILL).forEach((coalition) => {
+      defs.push({ id: airportBaseImageId(kind, coalition), svg: () => buildAirportBaseSvg(kind, coalition) });
+    });
+  });
+  Object.entries(AIRPORT_RING_COLORS).forEach(([ringKind, color]) => {
+    for (let step = 0; step <= AIRPORT_RING_STEPS; step += 1) {
+      defs.push({ id: `airport-ring-${ringKind}-${step}`, svg: () => buildAirportRingSvg(step, color) });
+    }
+  });
+  await Promise.all(defs.map(async (def) => {
+    if (map.hasImage(def.id)) return;
+    const image = await loadSvgAsImage(def.svg());
+    if (!map.hasImage(def.id)) map.addImage(def.id, image, { pixelRatio: 2 });
+  }));
 }
 
 async function ensureMapLibreDcsarIconImages(map) {
@@ -2636,6 +2719,7 @@ function FlatMapView({
         <FlatMapSpawnClickHandler active={placementActive} onPlace={onPlacementPlace} />
       </MapContainer>
       <HidcMapAirportHoverPointer map={leafletMap} airport={hoveredAirport} engine="leaflet" />
+      <HidcMapAirportBaseLabels map={leafletMap} airports={airportsData} visible={showAirports} engine="leaflet" />
       <HidcMapElintLabels map={leafletMap} contacts={elintContacts} engine="leaflet" language={language} />
       <HidcMapZoneNumberLabels
         map={leafletMap}
@@ -3104,10 +3188,15 @@ function MapLibreFlatMapView({
           carrier: airport.isCarrier ? 1 : 0,
           coalition: airport.coalition || 'neutral',
           hasOrders: airportHasActiveOrders(orderAlerts, airport.id) ? 1 : 0,
+          ...airportBaseFeatureProps(airport),
         },
       }];
     }),
   }), [airportsData, showAirports, orderAlerts]);
+  // The map 'load' handler is async (icon images first): it must add the source with the latest data,
+  // not the first render's, or a status change that lands while it loads stays hidden until the next change.
+  const fcAirportsRef = useRef(fcAirports);
+  fcAirportsRef.current = fcAirports;
 
   const fcProductionPoints = useMemo(() => ({
     type: 'FeatureCollection',
@@ -3874,6 +3963,11 @@ function MapLibreFlatMapView({
         console.error('Failed to initialize DBUILD/crate icon images:', error);
       }
       try {
+        await ensureMapLibreAirportBaseImages(map);
+      } catch (error) {
+        console.error('Failed to initialize airport base icon images:', error);
+      }
+      try {
         await ensureMapLibreProductionPointIconImages(map);
       } catch (error) {
         console.error('Failed to initialize production point icon images:', error);
@@ -3894,7 +3988,7 @@ function MapLibreFlatMapView({
       addGeoSource('airlift-sites-src', fcAirliftSitesRef.current);
       addGeoSource('zones-src', fcZones);
       addGeoSource('zone-areas-src', fcZoneAreas);
-      addGeoSource('airports-src', fcAirports);
+      addGeoSource('airports-src', fcAirportsRef.current);
       addGeoSource('production-points-src', fcProductionPoints);
       addGeoSource('ships-src', fcShips);
 
@@ -4337,9 +4431,23 @@ function MapLibreFlatMapView({
       });
 
       map.addLayer({
+        id: 'airports-ring-layer',
+        type: 'symbol',
+        source: 'airports-src',
+        filter: ['!=', ['get', 'ringIcon'], ''],
+        layout: {
+          'icon-image': ['get', 'ringIcon'],
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 4, 0.6, 7, 0.85, 10, 1.1],
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true,
+        },
+      });
+
+      map.addLayer({
         id: 'airports-core-layer',
         type: 'circle',
         source: 'airports-src',
+        filter: ['==', ['get', 'baseIcon'], ''],
         paint: {
           'circle-radius': MAPLIBRE_AIRPORT_DOT_RADIUS,
           'circle-color': [
@@ -4361,6 +4469,19 @@ function MapLibreFlatMapView({
         },
       });
       applyMapLibreAirportIconSize(map);
+
+      map.addLayer({
+        id: 'airports-base-layer',
+        type: 'symbol',
+        source: 'airports-src',
+        filter: ['!=', ['get', 'baseIcon'], ''],
+        layout: {
+          'icon-image': ['get', 'baseIcon'],
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 4, 0.55, 7, 0.8, 10, 1],
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true,
+        },
+      });
 
       map.addLayer({
         id: 'production-points-layer',
@@ -5006,7 +5127,7 @@ function MapLibreFlatMapView({
     const map = mapRef.current;
     if (!map) return;
     const source = map.getSource('airports-src');
-    if (source?.setData) source.setData(fcAirports);
+    if (source?.setData) source.setData(fcAirportsRef.current);
   }, [fcAirports]);
 
   useEffect(() => {
@@ -5494,6 +5615,7 @@ function MapLibreFlatMapView({
       />
       <GciTools map={mapInstance} tracks={aircraftTracks} visible={showAircraft} language={language} />
       <SantaSleigh map={mapInstance} language={language} />
+      <HidcMapAirportBaseLabels map={mapInstance} airports={airportsData} visible={showAirports} />
       <HidcMapZoneNumberLabels
         map={mapInstance}
         zones={zones}
@@ -5508,7 +5630,7 @@ function MapLibreFlatMapView({
 // ELINT contacts belong to the Syria DCORE campaign only.
 const NO_ELINT_CONTACTS = [];
 
-export default function FrontlineMap({ language = 'en', tacticalMapId, airportsData, airportCatalog = [], airbaseStatus = {}, onMapReady, onOpenWiki }) {
+export default function FrontlineMap({ language = 'en', tacticalMapId, airportsData, airportCatalog = [], airbaseStatus = {}, airbaseBuilds = {}, onMapReady, onOpenWiki }) {
   const tacticalMap = getTacticalMapByCampaignId(tacticalMapId) || getDefaultTacticalMap();
   const startInTacticalMode = tacticalMap?.startInTacticalMode === true;
   // Region borders / active region vote exist only for the Syria DCORE campaign.
@@ -6236,8 +6358,9 @@ export default function FrontlineMap({ language = 'en', tacticalMapId, airportsD
       .map((airport) => ({
         ...airport,
         coalition: getAirportCoalition(airport, airbaseStatus),
+        baseInfo: getAirportBaseInfo(airport, airbaseBuilds),
       }));
-  }, [airportsData, airportCatalog, airbaseStatus]);
+  }, [airportsData, airportCatalog, airbaseStatus, airbaseBuilds]);
 
   const airportsForMap = useMemo(() => (
     allMapAirports
@@ -6713,7 +6836,8 @@ export default function FrontlineMap({ language = 'en', tacticalMapId, airportsD
         ? 'CARRIER'
         : (selectedAirport.isHeliport
           ? 'HELIPORT'
-          : (selectedAirport.herculesBase ? 'LOGI HUB' : 'AIRPORT')),
+          : airportBaseSubtitle(selectedAirport.baseInfo)),
+      baseInfo: selectedAirport.baseInfo || null,
       lat: selectedAirport.coordinates?.lat,
       lon: selectedAirport.coordinates?.lon,
       coordinates: selectedAirport.coordinates,
@@ -8316,7 +8440,9 @@ export default function FrontlineMap({ language = 'en', tacticalMapId, airportsD
                       setTankerMode(null);
                     }}
                     onOpenWizard={(tab) => setAirportWizardTab(['logistics', 'armament'].includes(tab) ? tab : 'overview')}
-                  />
+                  >
+                    <AirportBuildStatus baseInfo={occupancyAirport.baseInfo} />
+                  </LidcAirportPresencePanel>
                 </div>
               )}
 

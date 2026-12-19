@@ -1161,6 +1161,19 @@ export default {
     }
   },
   map: {
+    airportBase: {
+      airport: 'AEROPORTO',
+      advbase: 'ADVANCED BASE',
+      logihub: 'LOGI HUB',
+      building: 'IN COSTRUZIONE',
+      buildTitle: 'Costruzione Advanced Base',
+      hubTitle: 'Upgrade a LOGI HUB',
+      trunks: 'TRUNKS',
+      production: 'Casse produzione',
+      shortBuilding: 'ADV BASE {{percent}}%',
+      shortHub: 'HUB {{percent}}%',
+      updateNote: 'DCS aggiorna lo stato ogni 60 secondi.',
+    },
     search: {
       placeholder: 'Cerca munizioni, guide, missioni, basi...',
       clear: 'Cancella ricerca',
