@@ -14,7 +14,7 @@ import c130ModelUrl from '../assets/3D/yc-130prototype_of_c-130.glb';
 import ch47ModelUrl from '../assets/3D/ch47.glb';
 import t72ModelUrl from '../assets/3D/t90.glb';
 import kc135ModelUrl from '../assets/3D/kc-135_dcs_world.glb';
-import { Ambulance, Blend, Box, Boxes, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ChessRook, Clock3, Coins, Factory, Forklift, Fuel, Hammer, Helicopter, MapPin, PersonStanding, Radio, Satellite, X } from 'lucide-react';
+import { Ambulance, Blend, Box, Boxes, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ChessRook, Clock3, Coins, Forklift, Fuel, Hammer, Helicopter, MapPin, PersonStanding, Radio, Satellite, X } from 'lucide-react';
 import InlineError from './InlineError';
 import frontlineZones from '../config/frontlineZones.json';
 import { getDefaultTacticalMap, getTacticalMapByCampaignId } from '../config/tacticalMaps';
@@ -102,9 +102,6 @@ const MAPLIBRE_DBUILD_HAMMER_GREEN_IMAGE_ID = 'dbuild-hammer-green';
 const MAPLIBRE_DBUILD_ROOK_BLUE_IMAGE_ID = 'dbuild-rook-blue';
 const MAPLIBRE_CRATE_BOX_IMAGE_ID = 'crate-box-icon';
 const MAPLIBRE_CRATE_BOXES_IMAGE_ID = 'crate-boxes-icon';
-const MAPLIBRE_PP_FACTORY_WHITE_IMAGE_ID = 'pp-factory-white';
-const MAPLIBRE_PP_FACTORY_BLUE_IMAGE_ID = 'pp-factory-blue';
-const MAPLIBRE_PP_FACTORY_RED_IMAGE_ID = 'pp-factory-red';
 const MAPLIBRE_SHIP_BLUE_IMAGE_ID = 'ship-icon-blue';
 const MAPLIBRE_SHIP_RED_IMAGE_ID = 'ship-icon-red';
 const MAPLIBRE_SHIP_CIVILIAN_IMAGE_ID = 'ship-icon-civilian';
@@ -633,11 +630,10 @@ const MAP_ZOOM_GROUND_MAX = 18;
 // Map slug -> road network files under /geo (<terrain>-roads.json, <terrain>-tracks.json).
 const ROADS_TERRAIN_BY_SLUG = { syria: 'syria' };
 const MAP_ZOOM_SPAWN_MAX = MAP_ZOOM_AIRPORT_MAX;
-const MAP_ICON_PP_SIZE = 26;
 const MAP_ICON_PP_FRAME = 36;
 const MAP_ICON_CRATE_SIZE = 22;
 const MAP_ICON_CRATE_FRAME = 28;
-const MAPLIBRE_PP_ICON_SIZE = 1.2;
+const MAPLIBRE_PP_ICON_SIZE = ['interpolate', ['linear'], ['zoom'], 5, 0.6, 8, 0.8, 11, 1];
 const MAPLIBRE_CRATE_ICON_SIZE = 1.02;
 const MAP_ICON_SHIP_SIZE = 18;
 const MAP_ICON_SHIP_FRAME = 24;
@@ -1380,53 +1376,59 @@ function createCrateClusterIcon(kind) {
   });
 }
 
-function buildProductionPointSvgMarkup(kind) {
-  const color = kind === 'pp-blue' ? '#3b82f6' : (kind === 'pp-red' ? '#ef4444' : '#ffffff');
-  return renderToStaticMarkup(
-    <Factory
-      size={28}
-      color={color}
-      strokeWidth={2.3}
-      style={{ filter: 'drop-shadow(0 0 3px rgba(0,0,0,0.8))' }}
-    />
-  );
+// Production point marker: muted factory (coalition colour, dark halo) with one pip per level underneath.
+// Filled pips = current level, amber pip = level being upgraded, empty pips = levels still to build.
+const PP_MARKER_COLORS = { 'pp-blue': '#60a5fa', 'pp-red': '#f87171', 'pp-white': '#94a3b8' };
+const PP_MARKER_MAX_PIPS = 5;
+const PP_FACTORY_PATH = 'M2 20a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8l-7 5V8l-7 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z';
+
+function productionPointPips(pp) {
+  const max = Math.max(1, Math.min(PP_MARKER_MAX_PIPS, Math.floor(Number(pp?.max_level ?? pp?.maxLevel) || 3)));
+  const level = Math.max(0, Math.min(max, Math.floor(Number(pp?.level) || 0)));
+  return { level, max, upgrading: pp?.upgrading === true || pp?.upgrading === 1 };
+}
+
+function productionPointMarkerImageId(kind, { level, max, upgrading }) {
+  return `pp-marker-${PP_MARKER_COLORS[kind] ? kind : 'pp-white'}-${level}-${max}${upgrading ? '-u' : ''}`;
+}
+
+function buildProductionPointMarkerSvg(kind, { level, max, upgrading }) {
+  const color = PP_MARKER_COLORS[kind] || PP_MARKER_COLORS['pp-white'];
+  const width = 40;
+  const spacing = 10;
+  const firstX = width / 2 - ((max - 1) * spacing) / 2;
+  const pips = Array.from({ length: max }, (_, index) => {
+    let fill = 'rgba(148,163,184,0.28)';
+    if (index < level) fill = color;
+    else if (upgrading && index === level) fill = '#f59e0b';
+    return `<circle cx="${(firstX + index * spacing).toFixed(1)}" cy="40" r="3.9" fill="${fill}" stroke="#0b1220" stroke-width="1.4"/>`;
+  }).join('');
+  const factory = `<g transform="translate(8 2) scale(1)"><path d="${PP_FACTORY_PATH}" fill="none" stroke="#0b1220" stroke-opacity="0.75" stroke-width="5" stroke-linejoin="round"/><path d="${PP_FACTORY_PATH}" fill="#0b1220" fill-opacity="0.35" stroke="${color}" stroke-width="2.4" stroke-linejoin="round"/></g>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="46" viewBox="0 0 ${width} 46">${factory}${pips}</svg>`;
 }
 
 async function ensureMapLibreProductionPointIconImages(map) {
-  const defs = [
-    { id: MAPLIBRE_PP_FACTORY_WHITE_IMAGE_ID, kind: 'pp-white' },
-    { id: MAPLIBRE_PP_FACTORY_BLUE_IMAGE_ID, kind: 'pp-blue' },
-    { id: MAPLIBRE_PP_FACTORY_RED_IMAGE_ID, kind: 'pp-red' },
-  ];
-
-  for (const def of defs) {
-    if (map.hasImage(def.id)) continue;
-    const svg = buildProductionPointSvgMarkup(def.kind);
-    const image = await loadSvgAsImage(svg);
-    map.addImage(def.id, image, { pixelRatio: 2 });
-  }
+  const defs = [];
+  Object.keys(PP_MARKER_COLORS).forEach((kind) => {
+    for (let max = 1; max <= PP_MARKER_MAX_PIPS; max += 1) {
+      for (let level = 0; level <= max; level += 1) {
+        [false, true].forEach((upgrading) => {
+          const pips = { level, max, upgrading };
+          defs.push({ id: productionPointMarkerImageId(kind, pips), svg: () => buildProductionPointMarkerSvg(kind, pips) });
+        });
+      }
+    }
+  });
+  await Promise.all(defs.map(async (def) => {
+    if (map.hasImage(def.id)) return;
+    const image = await loadSvgAsImage(def.svg());
+    if (!map.hasImage(def.id)) map.addImage(def.id, image, { pixelRatio: 2 });
+  }));
 }
 
 function createProductionPointIcon(pp, selected = false) {
-  const color = getProductionPointFactoryColor(pp);
-  const upgrading = pp?.upgrading === true;
-  const html = renderToStaticMarkup(
-    <div
-      style={{
-        width: `${MAP_ICON_PP_FRAME}px`,
-        height: `${MAP_ICON_PP_FRAME}px`,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        borderRadius: '999px',
-        border: selected || upgrading ? '2px solid #facc15' : 'none',
-        boxShadow: selected || upgrading ? '0 0 0 2px rgba(250, 204, 21, 0.35)' : 'none',
-      }}
-    >
-      <Factory size={MAP_ICON_PP_SIZE} color={color} strokeWidth={2.3} style={{ filter: 'drop-shadow(0 0 3px rgba(0,0,0,0.8))' }} />
-    </div>
-  );
-
+  const svg = buildProductionPointMarkerSvg(getProductionPointFactoryKind(pp), productionPointPips(pp));
+  const html = `<div style="width:${MAP_ICON_PP_FRAME}px;height:${MAP_ICON_PP_FRAME}px;display:flex;align-items:center;justify-content:center;border-radius:6px;${selected ? 'box-shadow:0 0 0 2px #facc15;' : ''}"><img src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}" width="20" height="23" alt=""/></div>`;
   const anchor = MAP_ICON_PP_FRAME / 2;
   return divIcon({
     html,
@@ -1885,17 +1887,6 @@ const PRODUCTION_POINT_COLORS = {
 
 function getProductionPointColor(owner) {
   return PRODUCTION_POINT_COLORS[String(owner || 'NEUTRAL').toUpperCase()] || PRODUCTION_POINT_COLORS.NEUTRAL;
-}
-
-function getProductionPointFactoryColor(pp) {
-  const owner = String(pp?.owner || 'NEUTRAL').toUpperCase();
-  if (owner === 'RED' || owner === 'CONTESTED') {
-    return '#ef4444';
-  }
-  if (pp?.built && owner === 'BLUE') {
-    return '#3b82f6';
-  }
-  return '#ffffff';
 }
 
 function getProductionPointFactoryKind(pp) {
@@ -3215,6 +3206,7 @@ function MapLibreFlatMapView({
           owner,
           built: pp.built ? 1 : 0,
           factoryKind: getProductionPointFactoryKind(pp),
+          markerIcon: productionPointMarkerImageId(getProductionPointFactoryKind(pp), productionPointPips(pp)),
           level: Number(pp.level) || 0,
           upgrading: pp.upgrading ? 1 : 0,
           selected: pp.id === selectedProductionPointId ? 1 : 0,
@@ -4488,13 +4480,7 @@ function MapLibreFlatMapView({
         type: 'symbol',
         source: 'production-points-src',
         layout: {
-          'icon-image': [
-            'match',
-            ['get', 'factoryKind'],
-            'pp-blue', MAPLIBRE_PP_FACTORY_BLUE_IMAGE_ID,
-            'pp-red', MAPLIBRE_PP_FACTORY_RED_IMAGE_ID,
-            MAPLIBRE_PP_FACTORY_WHITE_IMAGE_ID,
-          ],
+          'icon-image': ['get', 'markerIcon'],
           'icon-size': MAPLIBRE_PP_ICON_SIZE,
           'icon-allow-overlap': true,
           'icon-ignore-placement': true,
