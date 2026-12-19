@@ -5966,7 +5966,9 @@ export default function FrontlineMap({ language = 'en', tacticalMapId, airportsD
 
       const isSpawn = data.type === 'inf_spawn' || data.type === 'crate_spawn' || data.type === 'crate_bundle';
       const isDbuild = data.type === 'dbuild_confirm';
-      if ((isSpawn || isDbuild) && data.ok === true) return;
+      // Ground orders: the route on the map already confirms them, only a failure gets a toast.
+      const isGroundMove = data.type === 'ground_move';
+      if ((isSpawn || isDbuild || isGroundMove) && data.ok === true) return;
 
       showCommandToast({
         ok: data.ok === true,

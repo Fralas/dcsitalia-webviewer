@@ -4,6 +4,7 @@ import { getBlueGround } from '../../services/api';
 import { formatType, offsetLonLat } from './gciGeo';
 import { groundElevation, projectAt } from './gciProject';
 import { DRIVABLE_ROAD_LAYER_IDS } from './useRoadsLayer';
+import { natoSizeAt, symbolImage } from '../../config/natoSymbols';
 
 /**
  * BLUE ground units on the MapLibre map, with RTS-style orders for the Tactical Commander.
@@ -13,7 +14,8 @@ import { DRIVABLE_ROAD_LAYER_IDS } from './useRoadsLayer';
  * extrapolated with heading and speed for at most two ticks, like the aircraft.
  *
  * Drawing (own canvas over the map, redrawn on every map frame, no React state):
- *  - friendly ground symbol (blue rectangle); groups that cannot be ordered (SAM sites, fixed defences) dimmer;
+ *  - zoomed out a small friendly rectangle, from NATO_MIN_ZOOM the NATO symbol of each vehicle (config/natoSymbols.js,
+ *    milsymbol), larger as the map zooms in; groups that cannot be ordered (SAM sites, fixed defences) dimmer;
  *  - one label per group from LABEL_MIN_ZOOM (type of the lead vehicle and number of vehicles);
  *  - the route of a group moving on a site order (the road points DCS still has to drive), and while waypoints are
  *    planned (Shift) the fastest road route of each selected group, computed by the site (backend roadRouter), in
@@ -33,7 +35,7 @@ import { DRIVABLE_ROAD_LAYER_IDS } from './useRoadsLayer';
  */
 
 const LABEL_MIN_ZOOM = 10;
-const HIT_PX = 9;
+const HIT_PX = 12;
 const DRAG_PX = 5;
 const SNAP_PX = 16;
 const MAX_EXTRAPOLATE_TICKS = 2;
@@ -94,8 +96,8 @@ function snapToRoad(map, point) {
   return best;
 }
 
-/** Friendly ground symbol: rectangle frame centred on (x, y). */
-function drawUnit(ctx, x, y, r, { commandable, selected }) {
+/** Zoomed out: plain friendly rectangle centred on (x, y). */
+function drawMarker(ctx, x, y, r, { commandable, selected }) {
   const w = r * 2.1;
   const h = r * 1.45;
   ctx.beginPath();
@@ -108,6 +110,18 @@ function drawUnit(ctx, x, y, r, { commandable, selected }) {
   ctx.strokeStyle = selected ? SELECT : (commandable ? BLUE : BLUE_DIM);
   ctx.lineWidth = selected ? 2 : 1.5;
   ctx.stroke();
+}
+
+// Zoomed in: NATO symbol of the unit's DCS type (config/natoSymbols.js); groups that cannot be ordered are dimmer.
+function drawUnit(ctx, x, y, size, { type, commandable, selected }) {
+  const img = symbolImage(type, size, { selected });
+  const alpha = ctx.globalAlpha;
+  if (!commandable && !selected) ctx.globalAlpha = alpha * 0.55;
+  // Snapped to whole device pixels: a symbol drawn between pixels comes out blurred.
+  const left = Math.round((x - img.ax) * img.dpr) / img.dpr;
+  const top = Math.round((y - img.ay) * img.dpr) / img.dpr;
+  ctx.drawImage(img.canvas, left, top, img.w, img.h);
+  ctx.globalAlpha = alpha;
 }
 
 function drawText(ctx, text, x, y, color) {
@@ -265,8 +279,11 @@ export default function useBlueGroundLayer(map, options) {
       const show = optionsRef.current.visible;
       if (show && snap.units.length) {
         const zoom = map.getZoom();
-        const f = Math.min(1, Math.max(0, (zoom - 6) / 5));
-        const r = 3.5 + 2.5 * f;
+        // NATO symbols only zoomed in (natoSizeAt), a small friendly rectangle below: nobody reads them zoomed out.
+        const symbolSize = natoSizeAt(zoom);
+        const nato = symbolSize > 0;
+        // r = half the width of the drawn symbol (labels go right of it).
+        const r = nato ? symbolSize * 0.8 : 3.5 + 2.5 * Math.min(1, Math.max(0, (zoom - 6) / 4));
         const selection = selectionRef.current;
         const nowMs = Date.now() + snap.clockOffsetMs;
         const dt = Math.max(0, Math.min(nowMs - snap.updatedAt, snap.tickSec * MAX_EXTRAPOLATE_TICKS * 1000)) / 1000;
@@ -306,8 +323,10 @@ export default function useBlueGroundLayer(map, options) {
         ctx.globalAlpha = 0.95;
         placed.forEach(({ unit, group, p }) => {
           if (!inView(p)) return;
-          drawUnit(ctx, p.x, p.y, r, { commandable: Boolean(group?.commandable), selected: selection.has(unit.group) });
-          frameHits.push({ unit, group, p });
+          const state = { type: unit.type, commandable: Boolean(group?.commandable), selected: selection.has(unit.group) };
+          if (nato) drawUnit(ctx, p.x, p.y, symbolSize, state);
+          else drawMarker(ctx, p.x, p.y, r, state);
+          frameHits.push({ unit, group, p, r });
         });
         ctx.globalAlpha = 1;
 
@@ -363,10 +382,11 @@ export default function useBlueGroundLayer(map, options) {
     };
     const pick = ({ x, y }) => {
       let best = null;
-      let bestD = HIT_PX;
+      let bestD = Infinity;
       for (let i = hits.length - 1; i >= 0; i -= 1) {
         const d = Math.hypot(hits[i].p.x - x, hits[i].p.y - y);
-        if (d < bestD && hits[i].group?.commandable) {
+        // Within the drawn symbol (at least HIT_PX, for the small zoomed-out rectangle).
+        if (d < bestD && d <= Math.max(HIT_PX, hits[i].r || 0) && hits[i].group?.commandable) {
           best = hits[i];
           bestD = d;
         }
