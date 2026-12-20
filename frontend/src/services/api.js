@@ -1349,6 +1349,10 @@ export async function getHidcAirlift() {
   return fetchAPI('/hidc/airlift');
 }
 
+export async function getHidcAirliftCargoSpecs() {
+  return fetchAPI('/hidc/airlift/cargo-specs');
+}
+
 export async function orderHidcAirlift(order) {
   return fetchAPI('/hidc/airlift', { method: 'POST', body: JSON.stringify(order) });
 }

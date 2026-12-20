@@ -4,7 +4,7 @@
  */
 import { ChevronRight, MapPin } from 'lucide-react';
 import { buildAirportBaseSvg, buildDcsarPersonSvgMarkup, buildProductionPointMarkerSvg } from '../map/mapMarkerSvgs';
-import heliImg from '../../../img/aircrafts/uh1h.png';
+import heliImg from '../../assets/img/aircrafts/uh1h.png';
 
 const C = {
   blue: '#60a5fa',

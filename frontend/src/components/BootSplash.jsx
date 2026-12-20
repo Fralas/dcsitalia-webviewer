@@ -1,6 +1,6 @@
 import { Component } from 'react';
 import { ParticleWave } from '@/components/ui/particle-wave';
-import bannerImg from '../../img/DCS_ITALIA_ICON.png';
+import bannerImg from '../assets/img/DCS_ITALIA_ICON.png';
 import './BootSplash.css';
 
 class SplashWaveBoundary extends Component {

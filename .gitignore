@@ -28,6 +28,13 @@ desktop.ini
 *.code-workspace
 *.swp
 *.swo
+
+# Claude Code local config (preview launch, local settings)
+.claude/launch.json
+.claude/settings.local.json
+
+# Local test data generator (writes to csvexample/searchbar-test)
+scripts/generate-test-warehouses.mjs
 *~
 
 # Caches / coverage
@@ -42,7 +49,8 @@ coverage/
 *.bak_*
 *.orig
 
-# Data files (JSON storage — legacy; app state now lives in SQLite)
+# Runtime data (app state lives in SQLite under data/; the backend must run from the repo root)
+backend/data/
 data/historical/*.json
 backend/data/historical/*.json
 data/app.sqlite
@@ -52,9 +60,8 @@ data/backups/
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm
-# No longer used (switched from SQLite to JSON)
+# Other local database files
 *.db
-*.sqlite
 data-buffer.json
 lua-zones-buffer.json
 CHANGELOG.md

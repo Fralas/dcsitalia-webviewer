@@ -1629,7 +1629,13 @@ export function createHidcCampaign(deps) {
       res.json(airlift.getPublicState(req.session?.user || null));
     });
 
-    app.post('/api/hidc/airlift', (req, res) => {
+    // Weight (kg) / volume (m3) of each item: the order window uses it to show the load against the aircraft limits.
+    app.get('/api/hidc/airlift/cargo-specs', (req, res) => {
+      res.set('Cache-Control', 'public, max-age=3600');
+      res.json({ items: airlift.getCargoSpecs() });
+    });
+
+    app.post('/api/hidc/airlift',(req, res) => {
       const user = requireUser(req, res);
       if (!user) return;
       try {

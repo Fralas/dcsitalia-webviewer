@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { Check } from 'lucide-react';
 import { t } from '../utils/locale';
 import { DECK_CATEGORY_META } from './LidcDeckBuilder';
-import americanFlagUrl from '../../img/american_flag.webp';
+import americanFlagUrl from '../assets/img/american_flag.webp';
 import './LidcSpecializationPicker.css';
 
 export function sumSpecializationCaps(specializations) {

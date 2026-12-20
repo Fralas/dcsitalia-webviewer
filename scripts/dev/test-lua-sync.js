@@ -1,4 +1,4 @@
-import * as luaZoneSync from './backend/src/services/luaZoneSync.js';
+import * as luaZoneSync from '../../backend/src/services/luaZoneSync.js';
 
 console.log('🧪 Testing Lua Zone Sync...\n');
 

@@ -18,9 +18,9 @@ import {
   X,
 } from 'lucide-react';
 import * as mgrs from 'mgrs';
-import ammoContainerImage from '../../img/crates/container_blue_mid.png';
-import ammoHeliContainerImage from '../../img/crates/container_green_small.png';
-import ammoCrateImage from '../../img/crates/ammo_crate.webp';
+import ammoContainerImage from '../assets/img/crates/container_blue_mid.png';
+import ammoHeliContainerImage from '../assets/img/crates/container_green_small.png';
+import ammoCrateImage from '../assets/img/crates/ammo_crate.webp';
 import { formatLidcAirportLabel, getLidcAirportById } from '../config/lidcAfghanistanAirports';
 import { resolveAirportTypeCoalition } from '../utils/airportStatus';
 import * as api from '../services/api';

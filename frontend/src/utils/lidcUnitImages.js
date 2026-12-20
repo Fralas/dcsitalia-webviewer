@@ -1,4 +1,4 @@
-const unitImages = import.meta.glob('../../img/aircrafts/*.{png,jpg,jpeg,webp}', {
+const unitImages = import.meta.glob('../assets/img/aircrafts/*.{png,jpg,jpeg,webp}', {
   eager: true,
   import: 'default',
 });

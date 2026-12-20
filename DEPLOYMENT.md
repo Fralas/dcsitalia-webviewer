@@ -60,7 +60,7 @@ Create a `.env` file in the `frontend/` directory:
 
 ```bash
 VITE_API_URL=https://your-api-domain.com/api
-VITE_WS_URL=https://your-api-domain.com
+VITE_SOCKET_URL=https://your-api-domain.com
 ```
 
 ### 2. Generate Secure JWT Secret
@@ -121,35 +121,36 @@ server {
 
 ### 5. Install Dependencies
 
+Backend dependencies live in the root `package.json` (there is no `backend/package.json`).
+
 ```bash
-# Backend
-cd backend
-npm install --production
+# Backend (from the repository root)
+npm install --omit=dev
 
 # Frontend
-cd ../frontend
+cd frontend
 npm install
 npm run build
+cd ..
 ```
 
 ### 6. Start the Application
 
-**Backend:**
+Always start the backend from the repository root: runtime data paths (`data/app.sqlite`, `data/lidc/`, ...) are resolved from the working directory.
+
 ```bash
-cd backend
-NODE_ENV=production node src/server.js
+NODE_ENV=production npm start
 ```
 
 Or use PM2 for process management:
 ```bash
 npm install -g pm2
-pm2 start src/server.js --name dcs-warehouse-api
+pm2 start backend/src/server.js --name dcs-warehouse-api --cwd .
 pm2 save
 pm2 startup
 ```
 
-**Frontend:**
-Serve the built `dist/` folder with a web server (Nginx, Apache, etc.)
+The backend also serves the built frontend (`frontend/dist`), the airport charts (`backend/public/charts`) and the sound effects (`backend/public/sfx`). A reverse proxy (Nginx, Apache, ...) only needs to forward HTTPS traffic to it.
 
 ### 7. Firewall Configuration
 

@@ -2,11 +2,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, ChevronRight, Search, X } from 'lucide-react';
 import GuideReader from './wiki/GuideReader';
 import { GUIDE_CATEGORIES, GUIDES, isGuideId } from './wiki/guides';
-import heroImg from '../../img/wiki/syria-map.webp';
-import startImg from '../../img/wiki/topic-start.webp';
-import economyImg from '../../img/wiki/topic-economy.webp';
-import opsImg from '../../img/wiki/topic-ops.webp';
-import referenceImg from '../../img/wiki/topic-reference.webp';
+import heroImg from '../assets/img/wiki/syria-map.webp';
+import startImg from '../assets/img/wiki/topic-start.webp';
+import economyImg from '../assets/img/wiki/topic-economy.webp';
+import opsImg from '../assets/img/wiki/topic-ops.webp';
+import referenceImg from '../assets/img/wiki/topic-reference.webp';
 import './WikiPage.css';
 import './wiki/WikiGuides.css';
 
