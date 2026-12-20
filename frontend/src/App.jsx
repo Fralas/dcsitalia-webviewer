@@ -156,7 +156,7 @@ function syncUrlWithView(view, { replace = false, tacticalMapId = null, wikiPage
   const url = new URL(window.location.href);
   url.pathname = targetPath;
   url.searchParams.delete('view');
-  // Wiki article to open (map search bar): /wiki?page=<id>. Kept while on the wiki, dropped on any other view.
+  // Wiki guide to open (map search bar): /wiki?page=<guide id>. Kept while on the wiki, dropped on any other view.
   if (targetView !== 'wiki') url.searchParams.delete('page');
   else if (wikiPage) url.searchParams.set('page', wikiPage);
 
@@ -650,7 +650,7 @@ function App() {
       {currentView === 'wiki' || currentView === 'changelogs' || currentView === 'privacy' ? (
         <div className="wiki-dash-frame">
           <div className="wiki-dash">
-            <main className="wiki-dash__content">
+            <main className={`wiki-dash__content${currentView === 'wiki' ? ' wiki-dash__content--wide' : ''}`}>
               {currentView === 'wiki' && (
                 <WikiPage language={appLanguage} />
               )}
