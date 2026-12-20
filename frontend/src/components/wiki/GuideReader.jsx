@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { ArrowLeft, ArrowRight, Clock, Home } from 'lucide-react';
 import { GUIDES } from './guides';
+import GuideSidebar from './GuideSidebar';
 import { GuideNavContext } from './GuideKit';
 
 function loc(value, lang) {
@@ -14,7 +15,8 @@ function scrollToTop() {
   else window.scrollTo({ top: 0 });
 }
 
-export default function GuideReader({ guideId, lang = 'it', onSelectGuide, onHome }) {
+/** `section` (a section id) scrolls to that part of the guide once it is open. */
+export default function GuideReader({ guideId, section = '', lang = 'it', onSelectGuide, onHome }) {
   const l = (it, en) => (lang === 'it' ? it : en);
   const index = Math.max(0, GUIDES.findIndex((guide) => guide.id === guideId));
   const guide = GUIDES[index];
@@ -23,7 +25,11 @@ export default function GuideReader({ guideId, lang = 'it', onSelectGuide, onHom
   const sections = useMemo(() => guide.sections(l, lang), [guide, lang]); // eslint-disable-line react-hooks/exhaustive-deps
   const Icon = guide.icon;
 
-  useEffect(() => { scrollToTop(); }, [guideId]);
+  useEffect(() => {
+    const target = section && document.getElementById(`${guideId}-${section}`);
+    if (target) target.scrollIntoView({ block: 'start' });
+    else scrollToTop();
+  }, [guideId, section]);
 
   const jumpTo = (sectionId) => {
     document.getElementById(`${guide.id}-${sectionId}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -32,32 +38,7 @@ export default function GuideReader({ guideId, lang = 'it', onSelectGuide, onHom
   return (
     <GuideNavContext.Provider value={onSelectGuide}>
     <div className="wk-reader">
-      <aside className="wk-nav" aria-label={l('Guide', 'Guides')}>
-        <button type="button" className="wk-nav__home" onClick={onHome}>
-          <Home aria-hidden="true" />
-          {l('Tutte le guide', 'All guides')}
-        </button>
-        <ol className="wk-nav__list">
-          {GUIDES.map((entry, entryIndex) => {
-            const EntryIcon = entry.icon;
-            const active = entry.id === guide.id;
-            return (
-              <li key={entry.id}>
-                <button
-                  type="button"
-                  className={`wk-nav__item${active ? ' is-active' : ''}`}
-                  aria-current={active ? 'page' : undefined}
-                  onClick={() => onSelectGuide(entry.id)}
-                >
-                  <span className="wk-nav__num">{String(entryIndex + 1).padStart(2, '0')}</span>
-                  <EntryIcon aria-hidden="true" />
-                  <span className="wk-nav__label">{loc(entry.title, lang)}</span>
-                </button>
-              </li>
-            );
-          })}
-        </ol>
-      </aside>
+      <GuideSidebar activeId={guide.id} lang={lang} onSelectGuide={onSelectGuide} onHome={onHome} />
 
       <article className="wk-guide">
         <header className="wk-guide__head">

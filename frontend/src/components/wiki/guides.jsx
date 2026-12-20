@@ -1154,22 +1154,47 @@ const RESUPPLY_PACKAGES = [
 
 const CORE_BY_ID = Object.fromEntries(CORE_GUIDES.map((guide) => [guide.id, guide]));
 
-/** Reading order: basics first, then the systems, the asset catalogue last. */
-export const GUIDES = [
-  CORE_BY_ID['guide-start'],
-  SITE_GUIDE,
-  CORE_BY_ID['guide-map'],
-  CORE_BY_ID['guide-bases'],
-  CORE_BY_ID['guide-dmas'],
-  CORE_BY_ID['guide-dscore'],
-  CORE_BY_ID['guide-production'],
-  CORE_BY_ID['guide-logistics'],
-  DBUILD_GUIDE,
-  CORE_BY_ID['guide-mark-attack'],
-  DCSAR_GUIDE,
-  DINTEL_GUIDE,
-  CORE_BY_ID['guide-vehicles'],
+/** Guides grouped by topic. The order here is also the reading order (numbers, previous/next). */
+export const GUIDE_CATEGORIES = [
+  {
+    id: 'start',
+    title: { it: 'Per iniziare', en: 'Getting started' },
+    summary: {
+      it: 'Cos\'è la campagna, come si usa il sito e come si legge la mappa. Se sei nuovo, parti da qui.',
+      en: 'What the campaign is, how to use the site and how to read the map. New here? Start with these.',
+    },
+    guides: [CORE_BY_ID['guide-start'], SITE_GUIDE, CORE_BY_ID['guide-map']],
+  },
+  {
+    id: 'economy',
+    title: { it: 'Basi ed economia', en: 'Bases and economy' },
+    summary: {
+      it: 'Le basi BLUE, i punti fazione e le risorse che tengono in piedi lo sforzo bellico.',
+      en: 'BLUE bases, faction points and the resources that keep the war effort going.',
+    },
+    guides: [CORE_BY_ID['guide-bases'], CORE_BY_ID['guide-dscore'], CORE_BY_ID['guide-production'], CORE_BY_ID['guide-logistics']],
+  },
+  {
+    id: 'ops',
+    title: { it: 'Operazioni', en: 'Operations' },
+    summary: {
+      it: 'Rinforzi, costruzioni, attacchi, recuperi e intelligence: cosa puoi fare in volo e dal sito.',
+      en: 'Reinforcements, building, strikes, rescues and intelligence: what you can do in the air and from the site.',
+    },
+    guides: [CORE_BY_ID['guide-dmas'], DBUILD_GUIDE, CORE_BY_ID['guide-mark-attack'], DCSAR_GUIDE, DINTEL_GUIDE],
+  },
+  {
+    id: 'reference',
+    title: { it: 'Riferimento', en: 'Reference' },
+    summary: {
+      it: 'Il catalogo completo di quello che puoi chiedere, con costi e livelli.',
+      en: 'The full catalogue of what you can request, with costs and levels.',
+    },
+    guides: [CORE_BY_ID['guide-vehicles']],
+  },
 ];
+
+export const GUIDES = GUIDE_CATEGORIES.flatMap((category) => category.guides);
 
 export const GUIDES_BY_ID = Object.fromEntries(GUIDES.map((guide) => [guide.id, guide]));
 

@@ -14,242 +14,341 @@
 }
 
 
-/* ------------------------------------------------------------------ Home hero */
+/* ------------------------------------------------------------------ Home (player help centre) */
+
+.wk-home {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding-bottom: 48px;
+}
+
+/* ---- Hero: the question + the search */
 
 .wk-hero {
-  padding: 28px 0 26px;
-  border-bottom: 1px solid var(--wiki-line);
+  position: relative;
+  margin-top: 8px;
+  padding: 56px 48px 40px;
+  overflow: hidden;
+  border: 1px solid #2a2a2a;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #1b1b1b 0%, #141414 100%);
+}
+
+/* Satellite view of the campaign map, faded into the panel on every side so it has no hard edges. */
+.wk-hero__art {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 62%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 55% 45%;
+  opacity: 0.85;
+  pointer-events: none;
+  user-select: none;
+  -webkit-mask-image:
+    linear-gradient(90deg, transparent 0%, #000 45%, #000 90%, transparent 100%),
+    linear-gradient(180deg, transparent 0%, #000 22%, #000 78%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(90deg, transparent 0%, #000 45%, #000 90%, transparent 100%),
+    linear-gradient(180deg, transparent 0%, #000 22%, #000 78%, transparent 100%);
+  mask-composite: intersect;
+}
+
+.wk-hero__inner { position: relative; max-width: 640px; }
+
+.wk-hero__kicker {
+  margin: 0;
+  color: var(--wiki-accent);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
 }
 
 .wk-hero__title {
-  margin: 4px 0 0;
-  font-size: clamp(28px, 4vw, 38px);
+  margin: 8px 0 24px;
+  font-size: 36px;
   font-weight: 800;
-  letter-spacing: 0.01em;
-  line-height: 1.05;
-}
-
-.wk-hero__lede {
-  max-width: 62ch;
-  margin: 12px 0 0;
-  color: var(--wiki-muted);
-  font-size: 15px;
-  line-height: 1.6;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
 }
 
 .wk-search {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 10px;
-  max-width: 560px;
-  height: 46px;
-  margin-top: 22px;
-  padding: 0 8px 0 14px;
-  border: 1px solid var(--wiki-border);
+  height: 52px;
+  border: 1px solid #3a3a3a;
   border-radius: 6px;
-  background: #151515;
-  transition: border-color 0.15s ease;
+  background: #0f0f0f;
 }
 
 .wk-search:focus-within { border-color: var(--wiki-accent); }
 
 .wk-search > svg {
-  flex: none;
+  position: absolute;
+  left: 16px;
   width: 18px;
   height: 18px;
   color: var(--wiki-dim);
+  pointer-events: none;
 }
 
 .wk-search input {
   flex: 1;
   min-width: 0;
-  height: 100%;
+  height: 50px;
+  padding: 0 10px 0 46px;
   border: 0;
   outline: 0;
   background: transparent;
   color: var(--wiki-text);
   font: inherit;
-  font-size: 14px;
+  font-size: 15px;
 }
 
+.wk-search input::placeholder { color: #6f6f6f; }
 .wk-search input::-webkit-search-cancel-button { display: none; }
 
 .wk-search button {
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
+  margin-right: 10px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 4px;
   background: transparent;
   color: var(--wiki-dim);
   cursor: pointer;
 }
 
-.wk-search button:hover { color: var(--wiki-text); background: #262626; }
+.wk-search button:hover { background: #262626; color: var(--wiki-text); }
 .wk-search button svg { width: 16px; height: 16px; }
 
-.wk-quick {
+.wk-popular {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  margin-top: 16px;
+  gap: 6px 14px;
+  margin: 14px 0 0;
+  color: #7a7a7a;
+  font-size: 13px;
 }
 
-.wk-quick__label {
-  margin-right: 4px;
-  color: var(--wiki-dim);
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-
-.wk-quick__chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 12px;
-  border: 1px solid #333;
-  border-radius: 6px;
-  background: transparent;
+.wk-popular button {
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--wiki-muted);
   font: inherit;
-  font-size: 12.5px;
   font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: #4a4a4a;
+  text-underline-offset: 3px;
   cursor: pointer;
-  transition: border-color 0.15s ease, color 0.15s ease;
 }
 
-.wk-quick__chip svg { width: 13px; height: 13px; color: var(--wiki-dim); }
-.wk-quick__chip:hover { border-color: #555; color: var(--wiki-text); }
+.wk-popular button:hover { color: var(--wiki-accent); text-decoration-color: currentColor; }
 
-/* ------------------------------------------------------------------ Home guide cards */
+/* ---- Search results (guides and single sections) */
 
-.wk-feature {
+.wk-results {
+  margin-top: 8px;
+  border: 1px solid #2e2e2e;
+  border-radius: 6px;
+  background: #121212;
+}
+
+.wk-results ul { margin: 0; padding: 4px; list-style: none; }
+
+.wk-results button {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: 18px minmax(0, 1fr) auto 14px;
   align-items: center;
-  gap: 20px;
+  gap: 12px;
   width: 100%;
-  margin-bottom: 14px;
-  padding: 22px 24px;
-  border: 1px solid #2c2c2c;
-  border-left: 3px solid var(--wiki-accent);
-  border-radius: var(--wk-radius);
-  background: var(--wk-card);
-  color: inherit;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--wiki-text);
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: background 0.15s ease;
 }
 
-.wk-feature:hover { background: var(--wk-card-hover); }
+.wk-results button:hover { background: #1d1d1d; }
+.wk-results__icon { width: 16px; height: 16px; color: var(--wiki-dim); }
+.wk-results__copy { display: grid; gap: 1px; min-width: 0; }
+.wk-results__title { font-size: 14px; font-weight: 600; }
+.wk-results__detail { overflow: hidden; color: #808080; font-size: 12.5px; white-space: nowrap; text-overflow: ellipsis; }
 
-.wk-feature__icon,
-.wk-card__icon,
-.wk-guide__badge {
-  display: grid;
-  place-items: center;
-  border: 1px solid #2f2f2f;
-  border-radius: var(--wk-radius);
-  background: #1c1c1c;
-  color: var(--wiki-accent);
+.wk-results__tag {
+  padding: 2px 6px;
+  border: 1px solid #333;
+  border-radius: 4px;
+  color: var(--wiki-dim);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
-.wk-feature__icon { width: 52px; height: 52px; }
-.wk-feature__icon svg { width: 28px; height: 28px; }
+.wk-results__arrow { width: 14px; height: 14px; color: #555; }
+.wk-results button:hover .wk-results__arrow { color: var(--wiki-accent); }
+.wk-results__empty { margin: 0; padding: 14px 16px; color: var(--wiki-dim); font-size: 13.5px; }
 
-.wk-feature__copy { display: grid; gap: 4px; min-width: 0; }
+/* ---- Sections */
 
-.wk-feature__eyebrow {
-  color: var(--wiki-accent);
-  font-size: 11px;
+.wk-section { margin-top: 40px; }
+
+.wk-section__title {
+  margin: 0 0 14px;
+  font-size: 13px;
   font-weight: 800;
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
 
-.wk-feature__title { font-size: 20px; font-weight: 800; }
-.wk-feature__summary { color: var(--wiki-dim); font-size: 13.5px; line-height: 1.5; }
+/* ---- Topic tiles: a real DCS asset + what the topic covers. Same content in every tile, so same height. */
 
-.wk-feature__cta {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 38px;
-  padding: 0 16px;
-  border-radius: var(--wk-radius);
-  background: var(--wiki-accent);
-  color: #111;
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.wk-feature__cta svg { width: 16px; height: 16px; }
-
-.wk-cards {
+.wk-topics {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
 }
 
-.wk-card {
-  position: relative;
+.wk-topic {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  min-height: 178px;
-  padding: 18px;
-  border: 1px solid #2c2c2c;
-  border-radius: var(--wk-radius);
-  background: var(--wk-card);
-  color: inherit;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #2a2a2a;
+  border-radius: 8px;
+  background: var(--wiki-surface);
+  color: var(--wiki-text);
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: border-color 0.15s ease, background 0.15s ease;
+  transition: border-color 0.15s ease;
 }
 
-.wk-card:hover { border-color: #444; background: var(--wk-card-hover); }
+.wk-topic:hover { border-color: #444; }
 
-.wk-card__top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
-.wk-card__icon { width: 38px; height: 38px; }
-.wk-card__icon svg { width: 20px; height: 20px; }
+.wk-topic__cover {
+  position: relative;
+  display: block;
+  height: 140px;
+  overflow: hidden;
+  background: #161616;
+}
 
-.wk-card__num {
-  color: #5a5a5a;
+.wk-topic__cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.3s ease;
+}
+
+/* Soft fade into the card body, so the picture has no hard bottom edge. */
+.wk-topic__cover::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 45%;
+  background: linear-gradient(180deg, transparent, var(--wiki-surface));
+  pointer-events: none;
+}
+
+.wk-topic:hover .wk-topic__cover img { transform: scale(1.04); }
+
+.wk-topic__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px 14px;
+}
+
+.wk-topic__name { font-size: 16px; font-weight: 800; }
+
+.wk-topic__summary {
+  display: -webkit-box;
+  min-height: calc(1.5em * 3);
+  overflow: hidden;
+  color: var(--wiki-dim);
   font-size: 13px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
 }
 
-.wk-card__title { font-size: 15.5px; font-weight: 800; line-height: 1.3; }
-.wk-card__summary { flex: 1; color: var(--wiki-dim); font-size: 13px; line-height: 1.5; }
-
-.wk-card__meta {
+.wk-topic__foot {
   display: flex;
   align-items: center;
-  gap: 6px;
-  color: #7c7c7c;
-  font-size: 12px;
+  justify-content: space-between;
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--wiki-line);
+  color: var(--wiki-muted);
+  font-size: 12.5px;
   font-weight: 600;
 }
 
-.wk-card__meta svg { width: 13px; height: 13px; }
-.wk-card__arrow { margin-left: auto; color: #666; }
-.wk-card:hover .wk-card__arrow { color: var(--wiki-accent); }
+.wk-topic__foot svg { width: 14px; height: 14px; color: #555; transition: transform 0.15s ease, color 0.15s ease; }
+.wk-topic:hover .wk-topic__foot svg { color: var(--wiki-accent); transform: translateX(2px); }
+
+/* ---- Most searched questions */
+
+.wk-questions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 32px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--wiki-line);
+}
+
+.wk-questions li { border-bottom: 1px solid var(--wiki-line); }
+
+.wk-questions button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 14px;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 13px 4px;
+  border: 0;
+  background: none;
+  color: var(--wiki-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.wk-questions__q { font-size: 14.5px; font-weight: 600; }
+.wk-questions__guide { color: #777; font-size: 12.5px; white-space: nowrap; }
+.wk-questions svg { width: 14px; height: 14px; color: #555; }
+.wk-questions button:hover .wk-questions__q,
+.wk-questions button:hover svg { color: var(--wiki-accent); }
+
+.wk-home button:focus-visible { outline: 2px solid var(--wiki-accent); outline-offset: 2px; }
+
 
 /* ------------------------------------------------------------------ Guide reader */
 
 .wk-reader {
   display: grid;
-  grid-template-columns: 260px minmax(0, 1fr);
-  gap: 40px;
+  grid-template-columns: 228px minmax(0, 1fr);
+  gap: 32px;
   align-items: start;
+  max-width: 1280px;
+  margin: 0 auto;
 }
 
 .wk-nav {
@@ -262,30 +361,77 @@
   scrollbar-width: thin;
 }
 
-.wk-nav__home {
-  display: inline-flex;
+.wk-nav__search {
+  position: relative;
+  display: flex;
   align-items: center;
-  gap: 8px;
-  height: 36px;
-  padding: 0 12px;
-  border: 1px solid var(--wiki-border);
+  height: 34px;
+  border: 1px solid #2c2c2c;
   border-radius: var(--wk-radius);
+  background: #151515;
+}
+
+.wk-nav__search:focus-within { border-color: #4a4a4a; }
+
+.wk-nav__search > svg {
+  position: absolute;
+  left: 10px;
+  width: 14px;
+  height: 14px;
+  color: #777;
+  pointer-events: none;
+}
+
+.wk-nav__search input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 6px 0 32px;
+  border: 0;
+  outline: 0;
   background: transparent;
-  color: var(--wiki-muted);
+  color: var(--wiki-text);
   font: inherit;
-  font-size: 12.5px;
-  font-weight: 700;
+  font-size: 13px;
+}
+
+.wk-nav__search input::placeholder { color: #707070; }
+.wk-nav__search input::-webkit-search-cancel-button { display: none; }
+
+.wk-nav__search button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-right: 4px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #888;
   cursor: pointer;
 }
 
-.wk-nav__home svg { width: 15px; height: 15px; }
-.wk-nav__home:hover { border-color: #555; color: var(--wiki-text); }
+.wk-nav__search button svg { width: 13px; height: 13px; }
+.wk-nav__empty { margin: 0; padding: 4px 10px; color: #707070; font-size: 13px; }
+
+.wk-nav__groups { display: grid; gap: 16px; }
+.wk-nav__group { display: grid; gap: 4px; }
+
+.wk-nav__group-title {
+  margin: 0;
+  padding: 0 12px;
+  color: #6b6b6b;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
 
 .wk-nav__list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 
 .wk-nav__item {
   display: grid;
-  grid-template-columns: 22px 16px minmax(0, 1fr);
+  grid-template-columns: 16px minmax(0, 1fr);
   align-items: center;
   gap: 8px;
   width: 100%;
@@ -303,7 +449,6 @@
 }
 
 .wk-nav__item svg { width: 16px; height: 16px; }
-.wk-nav__num { color: #555; font-size: 11px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .wk-nav__label { min-width: 0; line-height: 1.3; }
 .wk-nav__item:hover { background: #181818; color: var(--wiki-text); }
 
@@ -313,14 +458,22 @@
   color: var(--wiki-text);
 }
 
-.wk-nav__item.is-active svg,
-.wk-nav__item.is-active .wk-nav__num { color: var(--wiki-accent); }
+.wk-nav__item.is-active svg { color: var(--wiki-accent); }
 
 .wk-guide { min-width: 0; }
 
 .wk-guide__head {
   padding: 4px 0 22px;
   border-bottom: 1px solid var(--wiki-line);
+}
+
+.wk-guide__badge {
+  display: grid;
+  place-items: center;
+  border: 1px solid #2f2f2f;
+  border-radius: var(--wk-radius);
+  background: #1c1c1c;
+  color: var(--wiki-accent);
 }
 
 .wk-guide__badge { width: 44px; height: 44px; margin-bottom: 14px; }
@@ -1163,7 +1316,13 @@
 
 /* ------------------------------------------------------------------ Responsive */
 
+@media (max-width: 1180px) {
+  .wk-topics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 @media (max-width: 960px) {
+  .wk-hero__art { display: none; }
+  .wk-questions { grid-template-columns: minmax(0, 1fr); }
   .wk-reader { grid-template-columns: minmax(0, 1fr); gap: 16px; }
 
   .wk-nav {
@@ -1173,14 +1332,18 @@
     align-items: center;
   }
 
-  .wk-nav__list {
+  /* One horizontal row of chips: groups and lists dissolve into it. */
+  .wk-nav__groups {
     display: flex;
     gap: 6px;
     overflow-x: auto;
     scrollbar-width: none;
   }
 
-  .wk-nav__list::-webkit-scrollbar { display: none; }
+  .wk-nav__groups::-webkit-scrollbar { display: none; }
+  .wk-nav__group,
+  .wk-nav__list { display: contents; }
+  .wk-nav__group-title { display: none; }
   .wk-nav__list > li { flex: none; }
 
   .wk-nav__item {
@@ -1192,7 +1355,7 @@
   }
 
   .wk-nav__item.is-active { border-color: var(--wiki-accent); }
-  .wk-nav__num { display: none; }
+  .wk-nav__search { grid-column: 1 / -1; }
 
   .gk-flow { grid-auto-flow: row; }
   .gk-flow__step { flex-direction: column; }
@@ -1203,9 +1366,10 @@
 }
 
 @media (max-width: 720px) {
-  .wk-hero { padding: 20px 0 20px; }
-  .wk-feature { grid-template-columns: auto minmax(0, 1fr); padding: 18px; }
-  .wk-feature__cta { grid-column: 1 / -1; justify-content: center; }
+  .wk-hero { padding: 28px 18px 24px; }
+  .wk-hero__title { font-size: 26px; }
+  .wk-topics { grid-template-columns: minmax(0, 1fr); }
+  .wk-questions__guide { display: none; }
   .wk-guide__pager { grid-template-columns: minmax(0, 1fr); }
   .wk-nav { grid-template-columns: minmax(0, 1fr); }
   .gk-legend--cols-2,
