@@ -1,0 +1,77 @@
+.hidc-airport-base-labels {
+  position: absolute;
+  inset: 0;
+  z-index: 835;
+  pointer-events: none !important;
+}
+
+.hidc-airport-base-labels__label {
+  --base-label-color: rgba(255, 255, 255, 0.9);
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  transform: translateX(-50%);
+  color: var(--base-label-color);
+  font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  line-height: 1;
+  white-space: nowrap;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+}
+
+.hidc-airport-base-labels__label--advbase {
+  --base-label-color: #bfdbfe;
+}
+
+.hidc-airport-base-labels__label--logihub {
+  --base-label-color: #67e8f9;
+}
+
+.hidc-airport-base-labels__label--building {
+  --base-label-color: #fbbf24;
+}
+
+.hidc-airport-base-labels__label--hub-progress {
+  --base-label-color: #22d3ee;
+}
+
+.hidc-airport-base-labels__title {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+}
+
+.hidc-airport-base-labels__bar {
+  position: relative;
+  width: 48px;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+
+.hidc-airport-base-labels__bar > span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--base-label-color);
+}
+
+.hidc-airport-base-labels__rows {
+  display: flex;
+  gap: 6px;
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: rgba(8, 12, 20, 0.72);
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+  text-shadow: none;
+}
+
+.hidc-airport-base-labels__rows .is-done {
+  color: #4ade80;
+}

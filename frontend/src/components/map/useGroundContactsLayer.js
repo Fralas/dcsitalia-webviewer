@@ -1,8 +1,10 @@
 import { useEffect, useRef } from 'react';
+import { MAP_VISIBILITY, fadeFactor } from '../../config/mapVisibility';
 import socketService from '../../services/socket';
 import { getAircraftTracks } from '../../services/api';
 import { formatType, offsetLonLat } from './gciGeo';
 import { groundElevation, projectAt } from './gciProject';
+import { natoSizeAt, symbolImage } from '../../config/natoSymbols';
 import './GciTracks.css';
 
 /**
@@ -12,8 +14,9 @@ import './GciTracks.css';
  * aircraft-tracks:updated). The position is the one DFOW saw at its last pass (fog of war, every few minutes),
  * so nothing is extrapolated: the units are drawn where they were spotted, on the terrain.
  *
- *  - hostile ground symbol (MIL-STD-2525 style red diamond): SHORAD with the air-defence dome, AAA in orange
- *    with the dome, everything else an empty frame;
+ *  - hostile ground symbol: zoomed out a small red diamond (SHORAD with the air-defence dome, AAA in orange with
+ *    the dome, everything else an empty frame); from NATO_MIN_ZOOM the NATO hostile symbol of the DCS type
+ *    (config/natoSymbols.js, milsymbol), larger as the map zooms in;
  *  - data block (type / category and age of the sighting) from LABEL_MIN_ZOOM. A spotted group is several
  *    units a few meters apart: below the maximum zoom one label per group (air defence first) carries "+N";
  *    at the maximum zoom every unit has its own label, stacked upwards with a leader line (with the map tilted
@@ -28,7 +31,8 @@ import './GciTracks.css';
  *    no React state, no re-render of FrontlineMap on updates.
  */
 
-const LABEL_MIN_ZOOM = 9;
+// Units from MAP_VISIBILITY.groundUnits (fading in; the selected one always), labels from groundUnitLabels.
+const LABEL_MIN_ZOOM = MAP_VISIBILITY.groundUnitLabels;
 const AGE_REFRESH_MS = 30_000;
 const HIT_PX = 9;
 const LABEL_W = 120;
@@ -121,6 +125,14 @@ function drawSymbol(ctx, x, y, r, unit) {
     ctx.fillStyle = color;
     ctx.fill();
   }
+}
+
+/** Zoomed in: NATO hostile symbol of the DCS type, snapped to whole device pixels (otherwise blurred). */
+function drawNatoSymbol(ctx, x, y, size, type) {
+  const img = symbolImage(type, size, { side: 'red' });
+  const left = Math.round((x - img.ax) * img.dpr) / img.dpr;
+  const top = Math.round((y - img.ay) * img.dpr) / img.dpr;
+  ctx.drawImage(img.canvas, left, top, img.w, img.h);
 }
 
 /** Convoy: bigger red diamond with a vehicle (ellipse) glyph, the same for every kind. */
@@ -250,13 +262,13 @@ export default function useGroundContactsLayer(map, visible, language = 'it', op
 
     // Labels in priority order (air defence first). Below the maximum zoom a label that would overlap one
     // already placed is counted on it ("+N"); at the maximum zoom it moves up to the first free slot.
-    const layoutLabels = (ordered, stack) => {
+    const layoutLabels = (ordered, stack, r, rc) => {
       const placed = []; // { unit, p, box, hidden, stacked }
       for (let i = ordered.length - 1; i >= 0; i -= 1) {
         const { unit, p } = ordered[i];
         const box = isConvoy(unit)
-          ? { x: p.x + 13, y: p.y - 10, w: LABEL_W + 40, h: LABEL_H }
-          : { x: p.x + 9, y: p.y - 8, w: LABEL_W, h: LABEL_H };
+          ? { x: p.x + rc + 4, y: p.y - 10, w: LABEL_W + 40, h: LABEL_H }
+          : { x: p.x + r + 4, y: p.y - 8, w: LABEL_W, h: LABEL_H };
         const owner = placed.find((o) => overlaps(box, o.box));
         if (!owner) {
           placed.push({ unit, p, box, hidden: 0, stacked: false });
@@ -286,8 +298,13 @@ export default function useGroundContactsLayer(map, visible, language = 'it', op
       if (units.length || convoys.length) {
         const zoom = map.getZoom();
         const f = Math.min(1, Math.max(0, (zoom - 6) / 5));
-        const r = 4.5 + 2.5 * f;
+        // NATO symbols only zoomed in (natoSizeAt), the small diamonds below. r / rc = half width of the symbol.
+        const natoSize = natoSizeAt(zoom);
+        const nato = natoSize > 0;
+        const r = nato ? natoSize * 0.76 : 4.5 + 2.5 * f;
+        const rc = nato ? (natoSize + 4) * 0.76 : r + 3;
         const withLabels = zoom >= LABEL_MIN_ZOOM;
+        const unitAlpha = fadeFactor(zoom, MAP_VISIBILITY.groundUnits);
         const atMaxZoom = zoom >= map.getMaxZoom() - 0.05;
         const lang = languageRef.current;
         const selected = optionsRef.current.selectedId ?? null;
@@ -297,6 +314,7 @@ export default function useGroundContactsLayer(map, visible, language = 'it', op
         // Air defence last, so it is drawn on top of the trucks of the same group.
         const ordered = [...units]
           .sort((a, b) => (PRIORITY[a.category] ?? 0) - (PRIORITY[b.category] ?? 0))
+          .filter((unit) => unitAlpha > 0 || unit.id === selected)
           .map((unit) => ({ unit, p: projectAt(map, unit.lon, unit.lat, groundElevation(map, unit.lon, unit.lat)) }))
           .filter(({ p }) => inView(p));
         const convoyItems = convoys
@@ -304,7 +322,7 @@ export default function useGroundContactsLayer(map, visible, language = 'it', op
           .filter(({ p }) => inView(p));
 
         // Convoy labels at every zoom and before the ground units' ones (last in the list = placed first).
-        const placed = layoutLabels(withLabels ? [...ordered, ...convoyItems] : convoyItems, atMaxZoom);
+        const placed = layoutLabels(withLabels ? [...ordered, ...convoyItems] : convoyItems, atMaxZoom, r, rc);
         const boxes = new Map(placed.map((entry) => [entry.unit.id, entry.box]));
 
         // Leader lines from each unit up to its stacked label (bottom-left corner), under the symbols.
@@ -319,14 +337,14 @@ export default function useGroundContactsLayer(map, visible, language = 'it', op
           ctx.stroke();
         });
 
-        ctx.globalAlpha = 0.95;
         ordered.forEach(({ unit, p }) => {
-          drawSymbol(ctx, p.x, p.y, r, unit);
-          frameHits.push({ unit, p, box: boxes.get(unit.id) || null });
+          ctx.globalAlpha = 0.95 * (unit.id === selected ? 1 : unitAlpha);
+          if (nato) drawNatoSymbol(ctx, p.x, p.y, natoSize, unit.type);
+          else drawSymbol(ctx, p.x, p.y, r, unit);
+          frameHits.push({ unit, p, r, box: boxes.get(unit.id) || null });
         });
 
         // Convoys on top: heading leader (CONVOY_LEADER_M ahead, follows map bearing and pitch), then the symbol.
-        const rc = r + 3;
         convoyItems.forEach(({ unit, p }) => {
           if (unit.kts >= CONVOY_MIN_KTS) {
             const [lon, lat] = offsetLonLat([unit.lon, unit.lat], unit.hdg, CONVOY_LEADER_M);
@@ -345,8 +363,9 @@ export default function useGroundContactsLayer(map, visible, language = 'it', op
             }
           }
           ctx.globalAlpha = 1;
-          drawConvoySymbol(ctx, p.x, p.y, rc);
-          frameHits.push({ unit, p, box: boxes.get(unit.id) || null });
+          if (nato) drawNatoSymbol(ctx, p.x, p.y, natoSize + 4, unit.type);
+          else drawConvoySymbol(ctx, p.x, p.y, rc);
+          frameHits.push({ unit, p, r: rc, box: boxes.get(unit.id) || null });
         });
 
         const sel = selected && [...ordered, ...convoyItems].find(({ unit }) => unit.id === selected);
@@ -389,10 +408,11 @@ export default function useGroundContactsLayer(map, visible, language = 'it', op
         if (box && x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h) return hits[i].unit;
       }
       let best = null;
-      let bestD = HIT_PX;
+      let bestD = Infinity;
       for (let i = hits.length - 1; i >= 0; i -= 1) {
         const d = Math.hypot(hits[i].p.x - x, hits[i].p.y - y);
-        if (d < bestD) {
+        // Within the drawn symbol (at least HIT_PX, for the small zoomed-out diamonds).
+        if (d < bestD && d <= Math.max(HIT_PX, hits[i].r || 0)) {
           best = hits[i].unit;
           bestD = d;
         }

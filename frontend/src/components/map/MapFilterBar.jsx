@@ -1,4 +1,4 @@
-import { Binoculars, Forklift, Plane, Satellite, Ship } from 'lucide-react';
+import { Binoculars, Forklift, Plane, Satellite, Ship, Truck } from 'lucide-react';
 import './MapFilterBar.css';
 
 // ATO and the in-game roads have no button: always shown (ALWAYS_ON_FILTERS in FrontlineMap.jsx).
@@ -10,6 +10,8 @@ const FILTER_ITEMS = [
   // RED ground units spotted by DCORE DFOW, RED convoys and SAM sites located by ELINT (ground tracks, MEZ rings):
   // ENEMY_GROUND_FILTER_GROUP in FrontlineMap.jsx.
   { key: 'showGroundContacts', icon: Binoculars, label: 'RED ground units, convoys and SAM', title: 'RED ground: DFOW spotted units · convoys · SAM (ELINT)' },
+  // BLUE ground units (useBlueGroundLayer), commandable with the Tactical Commander unlock.
+  { key: 'showBlueGround', icon: Truck, label: 'BLUE ground units', title: 'BLUE ground units' },
 ];
 
 export default function MapFilterBar({

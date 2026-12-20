@@ -156,7 +156,7 @@ function syncUrlWithView(view, { replace = false, tacticalMapId = null, wikiPage
   const url = new URL(window.location.href);
   url.pathname = targetPath;
   url.searchParams.delete('view');
-  // Wiki article to open (map search bar): /wiki?page=<id>. Kept while on the wiki, dropped on any other view.
+  // Wiki guide to open (map search bar): /wiki?page=<guide id>. Kept while on the wiki, dropped on any other view.
   if (targetView !== 'wiki') url.searchParams.delete('page');
   else if (wikiPage) url.searchParams.set('page', wikiPage);
 
@@ -187,6 +187,7 @@ function App() {
   const [airports, setAirports] = useState({});
   const [airportCatalog, setAirportCatalog] = useState([]);
   const [airbaseStatus, setAirbaseStatus] = useState({});
+  const [airbaseBuilds, setAirbaseBuilds] = useState({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const { user, loading: userLoading } = useUser();
@@ -449,10 +450,15 @@ function App() {
       setAirbaseStatus(data || {});
     });
 
+    const unsubscribeAirbaseBuilds = socketService.on('airbase:builds', (data) => {
+      setAirbaseBuilds(data || {});
+    });
+
     return () => {
       unsubscribeInitial();
       unsubscribeUpdated();
       unsubscribeAirbaseStatus();
+      unsubscribeAirbaseBuilds();
       socketService.disconnect();
     };
   }, [splashVisible, splashFading]);
@@ -466,14 +472,16 @@ function App() {
 
     for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
       try {
-        const [airportsData, airbaseStatusData, airportCatalogData] = await Promise.all([
+        const [airportsData, airbaseStatusData, airportCatalogData, airbaseBuildsData] = await Promise.all([
           api.getAirports(),
           api.getAirbaseStatus().catch(() => ({})),
           api.getAirportCatalog().catch(() => []),
+          api.getAirbaseBuilds().catch(() => ({})),
         ]);
 
         setAirports(airportsData);
         setAirbaseStatus(airbaseStatusData || {});
+        setAirbaseBuilds(airbaseBuildsData || {});
         setAirportCatalog(Array.isArray(airportCatalogData) ? airportCatalogData : []);
         lastError = null;
         break;
@@ -642,7 +650,7 @@ function App() {
       {currentView === 'wiki' || currentView === 'changelogs' || currentView === 'privacy' ? (
         <div className="wiki-dash-frame">
           <div className="wiki-dash">
-            <main className="wiki-dash__content">
+            <main className={`wiki-dash__content${currentView === 'wiki' ? ' wiki-dash__content--wide' : ''}`}>
               {currentView === 'wiki' && (
                 <WikiPage language={appLanguage} />
               )}
@@ -676,6 +684,7 @@ function App() {
             airportsData={Object.values(airports)}
             airportCatalog={airportCatalog}
             airbaseStatus={airbaseStatus}
+            airbaseBuilds={airbaseBuilds}
             onMapReady={() => setMapReady(true)}
             onOpenWiki={(pageId) => goToView('wiki', { wikiPage: pageId })}
           />

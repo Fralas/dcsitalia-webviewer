@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, ChevronDown, Crosshair, Factory, MapPin, Plane, Search, Target, X } from 'lucide-react';
-import * as api from '../../services/api';
+import { GUIDES } from '../wiki/guides';
 import { t } from '../../utils/locale';
 import { getCoords } from '../../utils/mapGeo';
 import { isHiddenWeapon, weaponCategory, weaponDisplayName, weaponSearchNames } from '../../utils/weaponNames';
@@ -44,11 +44,6 @@ function bestScore(texts, query) {
   return texts.reduce((best, text) => Math.max(best, matchScore(text, query)), 0);
 }
 
-function localize(value, language) {
-  if (!value) return '';
-  if (typeof value === 'string') return value;
-  return value[language] || value.it || value.en || '';
-}
 
 function airportName(airport) {
   return airport?.displayName || airport?.name || String(airport?.id || '');
@@ -63,19 +58,6 @@ function zoneLabel(zone) {
 
 function formatQty(quantity) {
   return Number(quantity) >= 10000 ? '∞' : String(Number(quantity) || 0);
-}
-
-/** Lines of text of a wiki page content, without markdown marks, for a short match preview. */
-function wikiSnippet(content, query) {
-  const text = String(content || '')
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1') // links / images: keep the text only
-    .replace(/[#*_>`~]+/g, '')
-    .replace(/[|\s]+/g, ' ');
-  const q = String(query || '').trim().toLowerCase();
-  const at = text.toLowerCase().indexOf(q);
-  if (at < 0) return '';
-  const start = Math.max(0, at - 30);
-  return `${start > 0 ? '…' : ''}${text.slice(start, at + q.length + 50).trim()}…`;
 }
 
 export default function MapSearchBar({
@@ -93,21 +75,10 @@ export default function MapSearchBar({
 }) {
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
-  const [wikiPages, setWikiPages] = useState(null);
   const [expandedWeapon, setExpandedWeapon] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const rootRef = useRef(null);
   const inputRef = useRef(null);
-
-  // Wiki pages: loaded once, the first time the bar is used.
-  useEffect(() => {
-    if (!open || wikiPages) return undefined;
-    let cancelled = false;
-    api.getWikiPages()
-      .then((response) => { if (!cancelled) setWikiPages(Array.isArray(response?.pages) ? response.pages : []); })
-      .catch(() => { if (!cancelled) setWikiPages([]); });
-    return () => { cancelled = true; };
-  }, [open, wikiPages]);
 
   // Click outside closes the results.
   useEffect(() => {
@@ -170,21 +141,26 @@ export default function MapSearchBar({
       score: bestScore([row.name, `${row.category} ${row.name}`, ...row.searchNames], q),
     })));
 
-    const wikiRows = ranked((wikiPages || []).map((page) => {
-      const title = localize(page.title, language) || page.id;
-      const summary = localize(page.summary, language);
-      const content = localize(page.content, language);
+    // Wiki guides.
+    const lang = language === 'it' ? 'it' : 'en';
+    const guideRows = GUIDES.map((guide) => {
+      const title = guide.title[lang];
+      const summary = guide.summary[lang];
       const headScore = bestScore([title, summary], q);
-      const bodyScore = headScore > 0 ? 0 : (String(content).toLowerCase().includes(q.toLowerCase()) ? 1 : 0);
+      const keywordScore = headScore > 0 ? 0 : bestScore(guide.keywords.split(' '), q);
+      const score = headScore || keywordScore;
       return {
-        key: `wiki:${page.id}`,
+        key: `guide:${guide.id}`,
         kind: 'wiki',
         label: title,
-        meta: headScore > 0 ? summary : wikiSnippet(content, q),
-        pageId: page.id,
-        score: headScore ? headScore + 1 : bodyScore,
+        meta: summary,
+        pageId: guide.id,
+        score,
       };
-    }));
+    });
+
+
+    const wikiRows = ranked(guideRows);
 
     const airportRows = ranked(airports.map((airport) => ({
       key: `airport:${airport.id}`,
@@ -226,7 +202,7 @@ export default function MapSearchBar({
       { key: 'zones', title: t('map.search.groups.zones'), icon: MapPin, rows: zoneRows },
       { key: 'pp', title: t('map.search.groups.pp'), icon: Factory, rows: ppRows },
     ].filter((group) => group.rows.length > 0);
-  }, [query, missions, weaponIndex, wikiPages, airports, zones, productionPoints, language]);
+  }, [query, missions, weaponIndex, airports, zones, productionPoints, language]);
 
   const flatRows = useMemo(() => groups.flatMap((group) => group.rows), [groups]);
 

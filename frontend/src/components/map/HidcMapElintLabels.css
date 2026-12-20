@@ -28,6 +28,11 @@
   display: block;
 }
 
+/* NATO symbol (zoomed in): inline milsymbol SVG. */
+.hidc-elint-track__symbol svg {
+  display: block;
+}
+
 .hidc-elint-track .hidc-elint-track__data {
   left: 50%;
   top: 50%;

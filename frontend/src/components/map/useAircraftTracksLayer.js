@@ -33,13 +33,13 @@ const RED_COLOR = '#f87171';
 export const PLANE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
 <rect x="5" y="5" width="14" height="14" fill="rgba(96,165,250,0.18)" stroke="#0b1220" stroke-width="4"/>
 <rect x="5" y="5" width="14" height="14" fill="none" stroke="${TRACK_COLOR}" stroke-width="2"/></svg>`;
-const HELI_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+export const HELI_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
 <circle cx="12" cy="12" r="7" fill="rgba(96,165,250,0.18)" stroke="#0b1220" stroke-width="4"/>
 <circle cx="12" cy="12" r="7" fill="none" stroke="${TRACK_COLOR}" stroke-width="2"/></svg>`;
-const RED_PLANE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+export const RED_PLANE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
 <path d="M12 3 L21 12 L12 21 L3 12 Z" fill="rgba(248,113,113,0.18)" stroke="#0b1220" stroke-width="4" stroke-linejoin="round"/>
 <path d="M12 3 L21 12 L12 21 L3 12 Z" fill="none" stroke="${RED_COLOR}" stroke-width="2" stroke-linejoin="round"/></svg>`;
-const RED_HELI_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+export const RED_HELI_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
 <circle cx="12" cy="12" r="7" fill="rgba(248,113,113,0.18)" stroke="#0b1220" stroke-width="4"/>
 <circle cx="12" cy="12" r="7" fill="none" stroke="${RED_COLOR}" stroke-width="2"/></svg>`;
 

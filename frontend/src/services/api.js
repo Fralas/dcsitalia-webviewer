@@ -59,6 +59,11 @@ export async function getAirbaseStatus() {
   return fetchAPI('/airbases/status');
 }
 
+/** Advanced Base / LOGI HUB type and build progress per airbase name. */
+export async function getAirbaseBuilds() {
+  return fetchAPI('/airbases/builds');
+}
+
 /**
  * Get static airport catalog from backend config
  */
@@ -913,10 +918,6 @@ export async function getTankerOptions() {
   return fetchAPI('/tanker/options');
 }
 
-export async function getTankerRoutes() {
-  return fetchAPI('/tanker/routes');
-}
-
 export async function getElintContacts() {
   return fetchAPI('/elint/contacts');
 }
@@ -927,6 +928,21 @@ export async function getShipPositions() {
 
 export async function getAircraftTracks() {
   return fetchAPI('/aircraft-tracks');
+}
+
+/** BLUE ground units and groups ({ units, groups, updatedAt, tickSec, serverTime }). */
+export async function getBlueGround() {
+  return fetchAPI('/blue-ground');
+}
+
+/** Order BLUE ground groups (by name) along waypoints ([{ lat, lon }]); needs the Tactical Commander unlock. */
+export async function moveGroundGroups(groups, waypoints) {
+  return fetchAPI('/ground/move', { method: 'POST', body: JSON.stringify({ groups, waypoints }) });
+}
+
+/** Road route preview of an order: { paths: { group: [[lat, lon, road], ...] }, roads } (nothing sent to DCS). */
+export async function previewGroundRoute(groups, waypoints) {
+  return fetchAPI('/ground/route', { method: 'POST', body: JSON.stringify({ groups, waypoints }) });
 }
 
 /** GCI BRAA hooks of the signed-in user ([{ id, player, target }], full list), sent to the pilots in game. */
@@ -1183,6 +1199,7 @@ export default {
   getServerTime,
   getAirports,
   getAirbaseStatus,
+  getAirbaseBuilds,
   getAirportCatalog,
   getAirport,
   getAirportHistory,
@@ -1267,7 +1284,6 @@ export default {
   getWebSpawnMarkers,
   getSpawnOptions,
   getTankerOptions,
-  getTankerRoutes,
   getElintContacts,
   requestProductionPointUpgrade,
   spawnAirportInfantry,

@@ -46,6 +46,15 @@
   padding: 16px 16px 32px;
 }
 
+.wiki-dash__content--wide {
+  max-width: 1720px;
+  padding: 16px clamp(16px, 3vw, 48px) 32px;
+}
+
+.wiki-dash__content--wide .wiki {
+  max-width: none;
+}
+
 .app-wiki-fade {
   position: absolute;
   left: 0;

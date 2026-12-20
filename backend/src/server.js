@@ -34,6 +34,7 @@ import { DOC, loadJson, loadJsonIfPresent, saveJson } from './db/jsonStore.js';
 import { SqliteSessionStore } from './db/sessionStore.js';
 import * as airbaseStatusParser from './services/airbaseStatusParser.js';
 import * as airbaseStatusManager from './services/airbaseStatusManager.js';
+import { normalizeAirbaseBuilds } from './services/airbaseBuilds.js';
 import * as discordAuth from './services/discordAuth.js';
 import { canAccessAtc, canAccessLidc, canEditChangelog, canEditWiki, canManageNoe, canTestDiscordNotify, requireFeatureFlag } from './config/featureAccess.js';
 import { authBypassMiddleware, isAuthBypassEnabled } from './config/authBypass.js';
@@ -63,6 +64,7 @@ import { createDiscordGateway } from './services/discordGateway.js';
 import { createDiscordLinkHelp } from './services/discordLinkHelp.js';
 import { proxyCartoBasemapTile } from './services/cartoBasemapProxy.js';
 import { createAircraftTracks } from './services/aircraftTracks.js';
+import * as roadRouter from './services/roadRouter.js';
 import { createGciBraa } from './services/gciBraa.js';
 import {
   LIDC_EXPORT_FILES,
@@ -182,7 +184,6 @@ const WEB_COMMANDS_FILE = resolveDbridgeExportFile('WEB_COMMANDS_FILE', 'Export_
 const WEB_COMMANDS_RESULT_FILE = resolveDbridgeExportFile('WEB_COMMANDS_RESULT_FILE', 'Export_WebCommands_Result.json');
 const WEB_SPAWN_MARKERS_FILE = resolveDbridgeExportFile('WEB_SPAWN_MARKERS_FILE', 'Export_WebSpawn_Markers.json');
 const DBUILD_SITES_FILE = resolveDbridgeExportFile('DBUILD_SITES_FILE', 'Export_DBUILD_Sites.json');
-const TANKER_ROUTES_FILE = resolveDbridgeExportFile('TANKER_ROUTES_FILE', 'Export_Tanker_Routes.json');
 // SAM sites located by ELINT missions (DMAS_Module_Elint.lua).
 const ELINT_CONTACTS_FILE = resolveDbridgeExportFile('ELINT_CONTACTS_FILE', 'Export_Elint_Contacts.json');
 const SHIP_POSITIONS_FILE = resolveDbridgeExportFile('SHIP_POSITIONS_FILE', 'Export_Ship_Positions.json');
@@ -445,8 +446,6 @@ let webCommandResultSignature = '';
 let webCommandFeedEmittedIds = new Set(); // command id -> feed already written
 let webSpawnMarkersSyncSignature = '';
 let webSpawnMarkers = [];
-let tankerRoutesSyncSignature = '';
-let tankerRoutes = [];
 let elintContactsSyncSignature = '';
 let elintContacts = [];
 let elintContactsEmptyStreak = 0;
@@ -1708,54 +1707,6 @@ function syncShipPositionsFromFile() {
   }
 }
 
-function syncTankerRoutesFromFile() {
-  try {
-    if (!TANKER_ROUTES_FILE || !fs.existsSync(TANKER_ROUTES_FILE)) return;
-
-    const raw = fs.readFileSync(TANKER_ROUTES_FILE, 'utf8');
-    if (!raw || raw.trim() === '') return;
-
-    const parsed = JSON.parse(raw);
-    const incoming = Array.isArray(parsed?.routes) ? parsed.routes : [];
-    const nextRoutes = incoming
-      .map((entry) => {
-        const wp1Lat = Number(entry?.wp1?.lat ?? entry?.wp1_lat);
-        const wp1Lon = Number(entry?.wp1?.lon ?? entry?.wp1_lon);
-        const wp2Lat = Number(entry?.wp2?.lat ?? entry?.wp2_lat);
-        const wp2Lon = Number(entry?.wp2?.lon ?? entry?.wp2_lon);
-        if (![wp1Lat, wp1Lon, wp2Lat, wp2Lon].every(Number.isFinite)) return null;
-        return {
-          id: String(entry?.id || entry?.keyword || '').trim() || null,
-          keyword: String(entry?.keyword || '').trim().toUpperCase() || null,
-          label: String(entry?.label || '').trim() || null,
-          platform: String(entry?.platform || '').trim() || null,
-          tacan: String(entry?.tacan || '').trim() || null,
-          freq_mhz: Number.isFinite(Number(entry?.freq_mhz)) ? Number(entry.freq_mhz) : null,
-          altitude_ft: Number.isFinite(Number(entry?.altitude_ft)) ? Number(entry.altitude_ft) : null,
-          speed_kt: Number.isFinite(Number(entry?.speed_kt)) ? Number(entry.speed_kt) : null,
-          distance_nm: Number.isFinite(Number(entry?.distance_nm)) ? Number(entry.distance_nm) : null,
-          heading_deg: Number.isFinite(Number(entry?.heading_deg)) ? Number(entry.heading_deg) : null,
-          wp1: { lat: wp1Lat, lon: wp1Lon },
-          wp2: { lat: wp2Lat, lon: wp2Lon },
-        };
-      })
-      .filter((entry) => entry && entry.id);
-
-    const serialized = JSON.stringify(nextRoutes);
-    const prevSerialized = JSON.stringify(tankerRoutes);
-    if (raw === tankerRoutesSyncSignature && serialized === prevSerialized) return;
-
-    tankerRoutesSyncSignature = raw;
-    tankerRoutes = nextRoutes;
-
-    io.emit('tanker-routes:updated', {
-      routes: tankerRoutes,
-    });
-  } catch (error) {
-    console.error('Failed tanker routes sync from file:', error.message);
-  }
-}
-
 function syncElintContactsFromFile() {
   try {
     if (!ELINT_CONTACTS_FILE) return;
@@ -2408,6 +2359,42 @@ const hidcCampaign = createHidcCampaign({
 });
 hidcCampaign.registerRoutes(app);
 setInterval(() => hidcCampaign.tick(), 15 * 1000);
+
+// Advanced Base / LOGI HUB build state for the map (DCORE DMAS AdvanceBase_Status.json, rewritten every 60 s).
+let airbaseBuilds = {};
+let airbaseBuildsSignature = '';
+function loadAirbaseBuilds() {
+  const file = hidcCampaign.files?.buildStatus;
+  let raw = '';
+  try {
+    raw = file && fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+  } catch (error) {
+    console.error('Airbase builds read error:', error.message);
+    return;
+  }
+  if (raw === airbaseBuildsSignature) return;
+  let parsed;
+  try {
+    parsed = raw.trim() ? JSON.parse(raw) : {};
+  } catch {
+    return; // being written by DCS: the next change event reads it whole
+  }
+  airbaseBuildsSignature = raw;
+  airbaseBuilds = normalizeAirbaseBuilds(parsed);
+  io.emit('airbase:builds', airbaseBuilds);
+}
+loadAirbaseBuilds();
+if (hidcCampaign.files?.buildStatus) {
+  chokidar.watch(hidcCampaign.files.buildStatus, {
+    persistent: true,
+    ignoreInitial: true,
+    awaitWriteFinish: { stabilityThreshold: 500, pollInterval: 100 },
+  })
+    .on('add', loadAirbaseBuilds)
+    .on('change', loadAirbaseBuilds)
+    .on('unlink', loadAirbaseBuilds)
+    .on('error', (error) => console.error('Airbase builds watcher error:', error));
+}
 
 // "Collega il tuo account DCS" panel on Discord (services/discordLinkHelp.js): one message with a
 // button in DISCORD_LINK_CHANNEL_ID, guided DCSServerBot /linkme + live check of players.discord_id.
@@ -3862,13 +3849,6 @@ app.get('/api/map/actions/options', (req, res) => {
 });
 
 /**
- * GET /api/tanker/routes - Active tanker racetracks exported by DMAS.
- */
-app.get('/api/tanker/routes', (req, res) => {
-  res.json({ routes: tankerRoutes });
-});
-
-/**
  * GET /api/elint/contacts - SAM sites located by ELINT missions (alive only, exported by DMAS).
  */
 app.get('/api/elint/contacts', (req, res) => {
@@ -3881,6 +3861,144 @@ app.get('/api/elint/contacts', (req, res) => {
 app.get('/api/aircraft-tracks', (req, res) => {
   res.set('Cache-Control', 'no-store');
   res.json(aircraftTracks.getState());
+});
+
+/**
+ * GET /api/blue-ground - BLUE ground units and groups exported by DCORE DBRIDGE_Ground (also pushed on the
+ * blue-ground:updated socket event when they change).
+ */
+app.get('/api/blue-ground', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json(aircraftTracks.getBlueState());
+});
+
+// RTS-style orders to BLUE ground groups (DCORE DBRIDGE_Ground.lua). Same limits as DCORE CONFIG.ground.
+const GROUND_MOVE_MAX_GROUPS = 20;
+const GROUND_MOVE_MAX_WAYPOINTS = 8;
+
+// Shared by /api/ground/route (preview) and /api/ground/move: actor with the unlock, commandable groups, waypoints.
+function parseGroundOrder(req, res) {
+  const actor = getSessionActor(req);
+  if (!actor) {
+    res.status(401).json({ error: 'Not authenticated' });
+    return null;
+  }
+  try {
+    hidcCampaign.requireUnlock(actor, 'tactical_commander');
+  } catch (error) {
+    res.status(Number(error.status) || 403).json({ error: error.message || 'Livello pilota insufficiente' });
+    return null;
+  }
+
+  const names = [...new Set((Array.isArray(req.body?.groups) ? req.body.groups : [])
+    .map((name) => String(name || '').trim())
+    .filter(Boolean))];
+  if (names.length === 0) {
+    res.status(400).json({ error: 'Nessun gruppo selezionato' });
+    return null;
+  }
+  if (names.length > GROUND_MOVE_MAX_GROUPS) {
+    res.status(400).json({ error: `Massimo ${GROUND_MOVE_MAX_GROUPS} gruppi per ordine` });
+    return null;
+  }
+  const groups = names.filter((name) => aircraftTracks.getBlueGroup(name)?.commandable);
+  if (groups.length === 0) {
+    res.status(400).json({ error: 'Nessuno dei gruppi selezionati e\' comandabile' });
+    return null;
+  }
+
+  const rawWaypoints = Array.isArray(req.body?.waypoints) ? req.body.waypoints : [];
+  if (rawWaypoints.length === 0 || rawWaypoints.length > GROUND_MOVE_MAX_WAYPOINTS) {
+    res.status(400).json({ error: `Da 1 a ${GROUND_MOVE_MAX_WAYPOINTS} waypoint` });
+    return null;
+  }
+  const waypoints = [];
+  for (const wp of rawWaypoints) {
+    const lat = Number(wp?.lat);
+    const lon = Number(wp?.lon);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+      res.status(400).json({ error: 'Waypoint non valido' });
+      return null;
+    }
+    waypoints.push({ lat: Math.round(lat * 1e6) / 1e6, lon: Math.round(lon * 1e6) / 1e6 });
+  }
+  return { actor, groups, waypoints };
+}
+
+// Fastest road route per group ({ name: [[lat, lon, road], ...] }), from the last exported position of its lead unit.
+// Null when the road graph is not available (DCORE then plans on its own, nearest road only).
+async function planGroundRoutes(groups, waypoints) {
+  if (!(await roadRouter.ensureLoaded())) return null;
+  const cache = new Map();
+  const paths = {};
+  for (const name of groups) {
+    const start = aircraftTracks.getBlueGroupPosition(name);
+    if (!start) continue;
+    const result = roadRouter.route(start, waypoints, cache);
+    if (result) paths[name] = result.points;
+  }
+  return paths;
+}
+
+/**
+ * POST /api/ground/route - Preview of the road routes of an order (nothing is sent to DCS).
+ * Body: { groups: [groupName], waypoints: [{ lat, lon }] }. Requires the Tactical Commander unlock.
+ */
+app.post('/api/ground/route', async (req, res) => {
+  const order = parseGroundOrder(req, res);
+  if (!order) return;
+  try {
+    const paths = await planGroundRoutes(order.groups, order.waypoints);
+    res.json({ paths: paths || {}, roads: Boolean(paths) });
+  } catch (error) {
+    logger.error('Ground route preview failed', { error: error.message });
+    res.status(500).json({ error: 'Calcolo percorso non riuscito' });
+  }
+});
+
+/**
+ * POST /api/ground/move - Move BLUE ground groups along waypoints.
+ * Body: { groups: [groupName], waypoints: [{ lat, lon }] }. Requires the Tactical Commander unlock.
+ * The site computes the fastest road route of each group (roadRouter) and DCS gets every point of it ("On Road"
+ * between road points), 3 m apart between groups (DCORE DBRIDGE_Ground).
+ */
+app.post('/api/ground/move', async (req, res) => {
+  const order = parseGroundOrder(req, res);
+  if (!order) return;
+  const { actor, groups, waypoints } = order;
+  let paths = null;
+  try {
+    paths = await planGroundRoutes(groups, waypoints);
+  } catch (error) {
+    logger.error('Ground route failed, DCORE plans the order', { error: error.message });
+  }
+
+  let command;
+  try {
+    command = enqueueWebCommand({
+      id: randomUUID(),
+      type: 'ground_move',
+      keyword: null,
+      groups,
+      waypoints,
+      paths: paths || undefined,
+      lat: waypoints[0].lat,
+      lon: waypoints[0].lon,
+      requested_by: actor.name,
+      requested_by_id: actor.id,
+      ts: Date.now(),
+    });
+  } catch (error) {
+    return respondWebCommandError(res, error);
+  }
+  // The routes go back with the answer: the map draws them at once, without waiting for DCS to report them.
+  return res.json({
+    success: true,
+    commandId: command.id,
+    command: { id: command.id, type: command.type, keyword: null },
+    groups,
+    paths: paths || {},
+  });
 });
 
 /**
@@ -4461,6 +4579,13 @@ app.get('/api/airports', (req, res) => {
  */
 app.get('/api/airbases/status', (req, res) => {
   res.json(airbaseStatusManager.getAirbaseStatus());
+});
+
+/**
+ * GET /api/airbases/builds - Advanced Base / LOGI HUB type and build progress per airbase name
+ */
+app.get('/api/airbases/builds', (req, res) => {
+  res.json(airbaseBuilds);
 });
 
 /**
@@ -6067,6 +6192,7 @@ io.on('connection', (socket) => {
   // Send current data on connection
   socket.emit('data:initial', currentData);
   socket.emit('airbase:status', airbaseStatusManager.getAirbaseStatus());
+  socket.emit('airbase:builds', airbaseBuilds);
   socket.emit('missions:updated', {
     missions: historicalData.getActiveMissions()
   });
@@ -6093,9 +6219,6 @@ io.on('connection', (socket) => {
   });
   socket.emit('web-spawn-markers:updated', {
     markers: webSpawnMarkers,
-  });
-  socket.emit('tanker-routes:updated', {
-    routes: tankerRoutes,
   });
   socket.emit('elint-contacts:updated', { contacts: elintContacts });
   socket.emit('ship-positions:updated', {
@@ -6310,11 +6433,6 @@ setInterval(() => {
   syncWebSpawnMarkersFromFile();
 }, 2000);
 
-// Poll active tanker racetracks exported by DMAS
-setInterval(() => {
-  syncTankerRoutesFromFile();
-}, 2000);
-
 // Poll SAM sites located by ELINT missions (DMAS)
 setInterval(() => {
   syncElintContactsFromFile();
@@ -6391,7 +6509,6 @@ syncProductionPointsFromFile();
 dscoreFactionPoints.syncFromFile();
 syncWebCommandResultsFromFile();
 syncWebSpawnMarkersFromFile();
-syncTankerRoutesFromFile();
 syncElintContactsFromFile();
 syncDbuildSitesFromFile();
 syncShipPositionsFromFile();

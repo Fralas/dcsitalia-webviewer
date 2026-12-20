@@ -153,12 +153,12 @@ export function buildDebugMarkers(enabled, anchor) {
   if (on('airport_main')) airport('airport_main', 'DEBUG Main Base', 'blue', false, true);
 
   // DBUILD (already in marker form: not selectable, so no placement calls)
-  const dbuild = (id, kind, status, label) => {
-    out.dbuildMarkers.push({ id: `DEBUG_${id}`, ...at(id), kind, label, status, placementId: null, selectable: false, structureName: label });
+  const dbuild = (id, buildType, status, label, progress = null) => {
+    out.dbuildMarkers.push({ id: `DEBUG_${id}`, ...at(id), buildType, label, status, progress, placementId: null, selectable: false, structureName: label });
   };
-  if (on('dbuild_draft')) dbuild('dbuild_draft', 'hammer-white', 'draft', 'FARP DBUILD');
-  if (on('dbuild_active')) dbuild('dbuild_active', 'hammer-green', 'active', 'NASAMS DBUILD');
-  if (on('dbuild_built')) dbuild('dbuild_built', 'rook-blue', 'built', 'EWR DBUILD');
+  if (on('dbuild_draft')) dbuild('dbuild_draft', 'farp', 'draft', 'FARP DBUILD');
+  if (on('dbuild_active')) dbuild('dbuild_active', 'nasams', 'active', 'NASAMS DBUILD', 0.5);
+  if (on('dbuild_built')) dbuild('dbuild_built', 'ewr', 'built', 'EWR DBUILD');
 
   // Crates (already in cluster form)
   if (on('crate_single')) {
@@ -178,7 +178,8 @@ export function buildDebugMarkers(enabled, anchor) {
       built,
       level,
       upgrading,
-      stock: built ? 4 : 0,
+      stock: built ? 6 * level - 3 : 0,
+      max_stock: built ? 6 * level : 0,
       lat: coordinates.lat,
       lon: coordinates.lon,
       coordinates,
