@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { BookOpen, CalendarSync, ChevronDown, ScrollText, TowerControl } from 'lucide-react';
+import { BookOpen, CalendarSync, ChevronDown, MemoryStick, ScrollText, TowerControl } from 'lucide-react';
 import FrontlineMap from './components/FrontlineMap';
 import LandingPage from './components/landing/LandingPage';
 import UserMenu from './components/UserMenu';
@@ -33,6 +33,7 @@ import { canAccessAtc, canAccessLidc } from './config/featureAccess';
 import './AppHeader.css';
 
 const LidcStorylineRoom = lazy(() => import('./components/LidcStorylineRoom'));
+const DtcEditorPage = lazy(() => import('./components/dtc/DtcEditorPage'));
 const LIDC_STORYLINE_CAMPAIGN_ID = 'lidc-afghanistan';
 
 const MIN_BOOT_MS = 1600;
@@ -47,6 +48,7 @@ const VIEW_TO_PATH = Object.freeze({
   wiki: '/wiki',
   lidc: '/lidc',
   atc: '/atc',
+  dtc: '/dtc',
   privacy: '/privacy',
 });
 
@@ -88,6 +90,10 @@ function viewFromLocation() {
   if (currentPath === '/atc') {
     return { view: 'atc', tacticalMapId: DEFAULT_TACTICAL_MAP_ID };
   }
+  if (currentPath === '/dtc') {
+    return { view: 'dtc', tacticalMapId: DEFAULT_TACTICAL_MAP_ID };
+  }
+
   if (currentPath === '/privacy') {
     return { view: 'privacy', tacticalMapId: DEFAULT_TACTICAL_MAP_ID };
   }
@@ -620,6 +626,16 @@ function App() {
               <BookOpen className="w-4 h-4" />
             </button>
 
+            <button
+              type="button"
+              onClick={() => goToView('dtc')}
+              className={`app-header__nav-btn${currentView === 'dtc' ? ' is-active' : ''}`}
+              title="DTC Editor"
+              aria-label="DTC Editor"
+            >
+              <MemoryStick className="w-4 h-4" />
+            </button>
+
             {showAtc && (
               <button
                 type="button"
@@ -668,7 +684,7 @@ function App() {
           <div className="app-wiki-fade" aria-hidden="true" />
         </div>
       ) : (
-      <main className={`flex-1 ${(currentView === 'landing' || currentView === 'frontline' || currentView === 'lidc' || currentView === 'atc') ? 'overflow-hidden' : (currentView === 'profile' ? 'min-h-0 overflow-y-auto' : 'container mx-auto px-4 py-4 overflow-y-auto')}`}>
+      <main className={`flex-1 ${(currentView === 'landing' || currentView === 'frontline' || currentView === 'lidc' || currentView === 'atc' || currentView === 'dtc') ? 'overflow-hidden' : (currentView === 'profile' ? 'min-h-0 overflow-y-auto' : 'container mx-auto px-4 py-4 overflow-y-auto')}`}>
         {currentView === 'landing' && (
           <LandingPage
             language={appLanguage}
@@ -697,6 +713,11 @@ function App() {
         )}
         {currentView === 'atc' && showAtc && (
           <AtcStripPage />
+        )}
+        {currentView === 'dtc' && (
+          <Suspense fallback={<div className="dtc-page" aria-busy="true" />}>
+            <DtcEditorPage language={appLanguage} />
+          </Suspense>
         )}
       </main>
       )}

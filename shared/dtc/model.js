@@ -409,7 +409,7 @@ export function updateMapItem(aircraftId, cartridge, ref, fields) {
   const item = collection.items[ref.index];
   if (!isPresent(item)) throw new DtcError('Item not found', 'DTC_BAD_REF');
   Object.entries(fields || {}).forEach(([key, value]) => {
-    if (PROTECTED_FIELDS.has(key)) throw new DtcError(`Field "${key}" cannot be set directly`, 'DTC_BAD_FIELD');
+    if (PROTECTED_FIELDS.has(key) && !layer.allowFields?.includes(key)) throw new DtcError(`Field "${key}" cannot be set directly`, 'DTC_BAD_FIELD');
     item[key] = value;
   });
   sortItems(layer, collection.items);

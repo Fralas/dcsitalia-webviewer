@@ -80,6 +80,24 @@ for (const [key, [file, globalName]] of Object.entries(CATALOGS)) {
   });
   catalogs[key] = JSON.parse(raw);
 }
+// AH-64D point types (a `local` table in Points.lua, so read from the source text).
+{
+  const src = fs.readFileSync(path.join(dcsRoot, 'CoreMods/aircraft/AH-64D/DTC/NAV/Points.lua'), 'utf8');
+  const start = src.indexOf('local PointsID = {');
+  if (start < 0) throw new Error('AH-64D PointsID table not found');
+  const body = src.slice(start, src.indexOf('\n}', start));
+  const types = {};
+  let cls = null;
+  for (const line of body.split(/\r?\n/)) {
+    const head = line.match(/^\s*([A-Z]+)\s*=\s*\{\s*$/);
+    if (head) { cls = head[1]; types[cls] = []; continue; }
+    const row = line.match(/text\s*=\s*"([^"]*)"\s*,\s*id\s*=\s*(\d+)\s*,\s*abr\s*=\s*"([^"]*)"/);
+    if (row && cls) types[cls].push({ id: Number(row[2]), text: row[1], abr: row[3] });
+  }
+  if (!types.WPTHZ?.length || !types.CTRLM?.length || !types.TGT?.length) throw new Error('AH-64D point types incomplete');
+  catalogs.ah64PointTypes = types;
+}
+
 const catalogFile = path.join(outDir, 'catalogs.json');
 fs.writeFileSync(catalogFile, `${JSON.stringify(catalogs, null, 1)}\n`);
 console.log(`catalogs -> ${path.relative(repoRoot, catalogFile)}`);

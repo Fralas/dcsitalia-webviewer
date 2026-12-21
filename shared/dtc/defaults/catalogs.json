@@ -627,5 +627,713 @@
    "lvl": 1,
    "name": "Huangfeng missile boat"
   }
- ]
+ ],
+ "ah64PointTypes": {
+  "WPTHZ": [
+   {
+    "id": 2,
+    "text": "CC (Communications Checkpoint)",
+    "abr": "CC"
+   },
+   {
+    "id": 1,
+    "text": "LZ (Landing Zone)",
+    "abr": "LZ"
+   },
+   {
+    "id": 3,
+    "text": "PP (Passage Point)",
+    "abr": "PP"
+   },
+   {
+    "id": 4,
+    "text": "RP (Release Point)",
+    "abr": "RP"
+   },
+   {
+    "id": 5,
+    "text": "SP (Start Point)",
+    "abr": "SP"
+   },
+   {
+    "id": 6,
+    "text": "WP (Waypoint)",
+    "abr": "WP"
+   },
+   {
+    "id": 7,
+    "text": "TO (Tower, Over 1000’)",
+    "abr": "TO"
+   },
+   {
+    "id": 8,
+    "text": "TU (Tower, Under 1000’)",
+    "abr": "TU"
+   },
+   {
+    "id": 9,
+    "text": "WL (Wires, Power)",
+    "abr": "WL"
+   },
+   {
+    "id": 10,
+    "text": "WS (Wires, Telephone/Electric)",
+    "abr": "WS"
+   }
+  ],
+  "CTRLM": [
+   {
+    "id": 58,
+    "text": "AP (Air Control Point)",
+    "abr": "AP"
+   },
+   {
+    "id": 62,
+    "text": "AG (Airfield, General)",
+    "abr": "AG"
+   },
+   {
+    "id": 63,
+    "text": "AI (Airfield, Instrumented)",
+    "abr": "AI"
+   },
+   {
+    "id": 64,
+    "text": "AL (Airport, Lighted)",
+    "abr": "AL"
+   },
+   {
+    "id": 66,
+    "text": "F1 (Artillery Firing Point 1)",
+    "abr": "F1"
+   },
+   {
+    "id": 67,
+    "text": "F2 (Artillery Firing Point 2)",
+    "abr": "F2"
+   },
+   {
+    "id": 57,
+    "text": "AA (Assembly Area)",
+    "abr": "AA"
+   },
+   {
+    "id": 73,
+    "text": "BN (Battalion)",
+    "abr": "BN"
+   },
+   {
+    "id": 59,
+    "text": "BP (Battle Position)",
+    "abr": "BP"
+   },
+   {
+    "id": 53,
+    "text": "BR (Bridge/Gap)",
+    "abr": "BR"
+   },
+   {
+    "id": 72,
+    "text": "BD (Brigade)",
+    "abr": "BD"
+   },
+   {
+    "id": 54,
+    "text": "CP (Checkpoint)",
+    "abr": "CP"
+   },
+   {
+    "id": 74,
+    "text": "CO (Company)",
+    "abr": "CO"
+   },
+   {
+    "id": 75,
+    "text": "CR (Corps)",
+    "abr": "CR"
+   },
+   {
+    "id": 76,
+    "text": "DI (Division)",
+    "abr": "DI"
+   },
+   {
+    "id": 69,
+    "text": "FF (FARP, Fuel only)",
+    "abr": "FF"
+   },
+   {
+    "id": 70,
+    "text": "FM (FARP, Ammo only)",
+    "abr": "FM"
+   },
+   {
+    "id": 68,
+    "text": "FC (FARP, Fuel and Ammo)",
+    "abr": "FC"
+   },
+   {
+    "id": 60,
+    "text": "FA (Forward Assembly Area)",
+    "abr": "FA"
+   },
+   {
+    "id": 65,
+    "text": "GL (Ground Light/Small Town)",
+    "abr": "GL"
+   },
+   {
+    "id": 61,
+    "text": "HA (Holding Area)",
+    "abr": "HA"
+   },
+   {
+    "id": 71,
+    "text": "ID (Datalink Subscriber)",
+    "abr": "ID"
+   },
+   {
+    "id": 78,
+    "text": "NB (NBC Area)",
+    "abr": "NB"
+   },
+   {
+    "id": 55,
+    "text": "BE (NDB Symbol)",
+    "abr": "BE"
+   },
+   {
+    "id": 56,
+    "text": "RH (Railhead)",
+    "abr": "RH"
+   },
+   {
+    "id": 77,
+    "text": "GP (Regiment/Group)",
+    "abr": "GP"
+   },
+   {
+    "id": 79,
+    "text": "US (U.S. Army)",
+    "abr": "US"
+   },
+   {
+    "id": 12,
+    "text": "AD (Friendly Air Defense)",
+    "abr": "AD"
+   },
+   {
+    "id": 15,
+    "text": "AS (Friendly Air Assault)",
+    "abr": "AS"
+   },
+   {
+    "id": 16,
+    "text": "AV (Friendly Air Cavalry)",
+    "abr": "AV"
+   },
+   {
+    "id": 11,
+    "text": "AB (Friendly Airborne)",
+    "abr": "AB"
+   },
+   {
+    "id": 14,
+    "text": "AM (Friendly Armor)",
+    "abr": "AM"
+   },
+   {
+    "id": 17,
+    "text": "CA (Friendly Armored Cavalry)",
+    "abr": "CA"
+   },
+   {
+    "id": 27,
+    "text": "MA (Friendly Aviation Maintenance)",
+    "abr": "MA"
+   },
+   {
+    "id": 18,
+    "text": "CF (Friendly Chemical)",
+    "abr": "CF"
+   },
+   {
+    "id": 19,
+    "text": "DF (Friendly Decontamination)",
+    "abr": "DF"
+   },
+   {
+    "id": 20,
+    "text": "EN (Friendly Engineers)",
+    "abr": "EN"
+   },
+   {
+    "id": 25,
+    "text": "FW (Friendly Electronic Warfare)",
+    "abr": "FW"
+   },
+   {
+    "id": 31,
+    "text": "WF (Friendly Fixed Wing)",
+    "abr": "WF"
+   },
+   {
+    "id": 23,
+    "text": "FL (Friendly Field Artillery)",
+    "abr": "FL"
+   },
+   {
+    "id": 13,
+    "text": "AH (Friendly Attack Helicopter)",
+    "abr": "AH"
+   },
+   {
+    "id": 21,
+    "text": "FG (Friendly Helicopter, General)",
+    "abr": "FG"
+   },
+   {
+    "id": 26,
+    "text": "HO (Friendly Hospital)",
+    "abr": "HO"
+   },
+   {
+    "id": 22,
+    "text": "FI (Friendly Infantry)",
+    "abr": "FI"
+   },
+   {
+    "id": 29,
+    "text": "MI (Friendly Mechanized Infantry)",
+    "abr": "MI"
+   },
+   {
+    "id": 28,
+    "text": "MD (Friendly Medical)",
+    "abr": "MD"
+   },
+   {
+    "id": 30,
+    "text": "TF (Friendly Tactical Operations Center)",
+    "abr": "TF"
+   },
+   {
+    "id": 24,
+    "text": "FU (Friendly Unit)",
+    "abr": "FU"
+   },
+   {
+    "id": 44,
+    "text": "ES (Enemy Air Assault)",
+    "abr": "ES"
+   },
+   {
+    "id": 47,
+    "text": "EV (Enemy Air Cavalry)",
+    "abr": "EV"
+   },
+   {
+    "id": 37,
+    "text": "ED (Enemy Air Defense)",
+    "abr": "ED"
+   },
+   {
+    "id": 35,
+    "text": "EB (Enemy Airborne)",
+    "abr": "EB"
+   },
+   {
+    "id": 36,
+    "text": "EC (Enemy Armored Cavalry)",
+    "abr": "EC"
+   },
+   {
+    "id": 34,
+    "text": "AE (Enemy Armor)",
+    "abr": "AE"
+   },
+   {
+    "id": 50,
+    "text": "ME (Enemy Aviation Maintenance)",
+    "abr": "ME"
+   },
+   {
+    "id": 32,
+    "text": "CE (Enemy Chemical)",
+    "abr": "CE"
+   },
+   {
+    "id": 33,
+    "text": "DE (Enemy Decontamination)",
+    "abr": "DE"
+   },
+   {
+    "id": 38,
+    "text": "EE (Enemy Engineers)",
+    "abr": "EE"
+   },
+   {
+    "id": 52,
+    "text": "WR (Enemy Electronic Warfare)",
+    "abr": "WR"
+   },
+   {
+    "id": 39,
+    "text": "EF (Enemy Field Artillery)",
+    "abr": "EF"
+   },
+   {
+    "id": 51,
+    "text": "WE (Enemy Fixed Wing)",
+    "abr": "WE"
+   },
+   {
+    "id": 42,
+    "text": "EK (Enemy Attack Helicopter)",
+    "abr": "EK"
+   },
+   {
+    "id": 49,
+    "text": "HG (Enemy Helicopter, General)",
+    "abr": "HG"
+   },
+   {
+    "id": 40,
+    "text": "EH (Enemy Hospital)",
+    "abr": "EH"
+   },
+   {
+    "id": 41,
+    "text": "EI (Enemy Infantry)",
+    "abr": "EI"
+   },
+   {
+    "id": 43,
+    "text": "EM (Enemy Mechanized Infantry)",
+    "abr": "EM"
+   },
+   {
+    "id": 48,
+    "text": "EX (Enemy Medical)",
+    "abr": "EX"
+   },
+   {
+    "id": 45,
+    "text": "ET (Enemy Tactical Operations Center)",
+    "abr": "ET"
+   },
+   {
+    "id": 46,
+    "text": "EU (Enemy Unit)",
+    "abr": "EU"
+   }
+  ],
+  "TGT": [
+   {
+    "id": 1,
+    "text": "TG (Target Point)",
+    "abr": "TG"
+   },
+   {
+    "id": 60,
+    "text": "AX (AMX-13 Air Defense Gun)",
+    "abr": "AX"
+   },
+   {
+    "id": 22,
+    "text": "AS (Aspide SAM System)",
+    "abr": "AS"
+   },
+   {
+    "id": 61,
+    "text": "AD (Friendly Air Defense Unit)",
+    "abr": "AD"
+   },
+   {
+    "id": 56,
+    "text": "GP (Gepard Air Defense Gun)",
+    "abr": "GP"
+   },
+   {
+    "id": 39,
+    "text": "G1 (Growth 1)",
+    "abr": "G1"
+   },
+   {
+    "id": 40,
+    "text": "G2 (Growth 2)",
+    "abr": "G2"
+   },
+   {
+    "id": 41,
+    "text": "G3 (Growth 3)",
+    "abr": "G3"
+   },
+   {
+    "id": 42,
+    "text": "G4 (Growth 4)",
+    "abr": "G4"
+   },
+   {
+    "id": 48,
+    "text": "SD (Spada SAM System)",
+    "abr": "SD"
+   },
+   {
+    "id": 23,
+    "text": "83 (M1983 Air Defense Gun)",
+    "abr": "83"
+   },
+   {
+    "id": 33,
+    "text": "U (Unknown Air Defense Unit)",
+    "abr": " U"
+   },
+   {
+    "id": 20,
+    "text": "S6 (2S6/SA-19 Air Defense Unit)",
+    "abr": "S6"
+   },
+   {
+    "id": 26,
+    "text": "AA (Air Defense Gun)",
+    "abr": "AA"
+   },
+   {
+    "id": 2,
+    "text": "GU (Generic Air Defense Unit)",
+    "abr": "GU"
+   },
+   {
+    "id": 58,
+    "text": "MK (Marksman Air Defense Gun)",
+    "abr": "MK"
+   },
+   {
+    "id": 59,
+    "text": "SB (Sabre Air Defense Gun)",
+    "abr": "SB"
+   },
+   {
+    "id": 31,
+    "text": "GS (Self-Propelled Air Defense Gun)",
+    "abr": "GS"
+   },
+   {
+    "id": 30,
+    "text": "GT (Towed Air Defense Gun)",
+    "abr": "GT"
+   },
+   {
+    "id": 21,
+    "text": "ZU (ZSU-23-4 Air Defense Gun)",
+    "abr": "ZU"
+   },
+   {
+    "id": 38,
+    "text": "NV (Naval Air Defense System)",
+    "abr": "NV"
+   },
+   {
+    "id": 37,
+    "text": "SR (Battlefield Surveillance Radar)",
+    "abr": "SR"
+   },
+   {
+    "id": 32,
+    "text": "TR (Target Acquisition Radar)",
+    "abr": "TR"
+   },
+   {
+    "id": 36,
+    "text": "70 (RBS-70 SAM System)",
+    "abr": "70"
+   },
+   {
+    "id": 52,
+    "text": "BP (Blowpipe SAM System)",
+    "abr": "BP"
+   },
+   {
+    "id": 49,
+    "text": "BH (Bloodhound SAM System)",
+    "abr": "BH"
+   },
+   {
+    "id": 46,
+    "text": "CH (Chapparal SAM System)",
+    "abr": "CH"
+   },
+   {
+    "id": 28,
+    "text": "CT (Crotale SAM System)",
+    "abr": "CT"
+   },
+   {
+    "id": 27,
+    "text": "C2 (CSA-2/1/X SAM System)",
+    "abr": "C2"
+   },
+   {
+    "id": 24,
+    "text": "HK (Hawk SAM System)",
+    "abr": "HK"
+   },
+   {
+    "id": 51,
+    "text": "JA (Javelin SAM System)",
+    "abr": "JA"
+   },
+   {
+    "id": 43,
+    "text": "PT (Patriot SAM System)",
+    "abr": "PT"
+   },
+   {
+    "id": 45,
+    "text": "RE (Redeye SAM System)",
+    "abr": "RE"
+   },
+   {
+    "id": 29,
+    "text": "RA (Rapier SAM System)",
+    "abr": "RA"
+   },
+   {
+    "id": 25,
+    "text": "RO (Roland SAM System)",
+    "abr": "RO"
+   },
+   {
+    "id": 3,
+    "text": "1 (SA-1 SAM System)",
+    "abr": " 1"
+   },
+   {
+    "id": 4,
+    "text": "2 (SA-2 SAM System)",
+    "abr": " 2"
+   },
+   {
+    "id": 5,
+    "text": "3 (SA-3 SAM System)",
+    "abr": " 3"
+   },
+   {
+    "id": 6,
+    "text": "4 (SA-4 SAM System)",
+    "abr": " 4"
+   },
+   {
+    "id": 7,
+    "text": "5 (SA-5 SAM System)",
+    "abr": " 5"
+   },
+   {
+    "id": 8,
+    "text": "6 (SA-6 SAM System)",
+    "abr": " 6"
+   },
+   {
+    "id": 9,
+    "text": "7 (SA-7 SAM System)",
+    "abr": " 7"
+   },
+   {
+    "id": 10,
+    "text": "8 (SA-8 SAM System)",
+    "abr": " 8"
+   },
+   {
+    "id": 11,
+    "text": "9 (SA-9 SAM System)",
+    "abr": " 9"
+   },
+   {
+    "id": 12,
+    "text": "10 (SA-10 SAM System)",
+    "abr": "10"
+   },
+   {
+    "id": 13,
+    "text": "11 (SA-11 SAM System)",
+    "abr": "11"
+   },
+   {
+    "id": 14,
+    "text": "12 (SA-12 SAM System)",
+    "abr": "12"
+   },
+   {
+    "id": 15,
+    "text": "13 (SA-13 SAM System)",
+    "abr": "13"
+   },
+   {
+    "id": 16,
+    "text": "14 (SA-14 SAM System)",
+    "abr": "14"
+   },
+   {
+    "id": 17,
+    "text": "15 (SA-15 SAM System)",
+    "abr": "15"
+   },
+   {
+    "id": 18,
+    "text": "16 (SA-16 SAM System)",
+    "abr": "16"
+   },
+   {
+    "id": 19,
+    "text": "17 (SA-17 SAM System)",
+    "abr": "17"
+   },
+   {
+    "id": 53,
+    "text": "SM (SAMP SAM System)",
+    "abr": "SM"
+   },
+   {
+    "id": 54,
+    "text": "SC (SATCP SAM System)",
+    "abr": "SC"
+   },
+   {
+    "id": 35,
+    "text": "SP (Self-Propelled SAM System)",
+    "abr": "SP"
+   },
+   {
+    "id": 55,
+    "text": "SH (Shahine/R440 SAM System)",
+    "abr": "SH"
+   },
+   {
+    "id": 50,
+    "text": "SS (Starstreak SAM System)",
+    "abr": "SS"
+   },
+   {
+    "id": 47,
+    "text": "TC (Tigercat SAM System)",
+    "abr": "TC"
+   },
+   {
+    "id": 44,
+    "text": "ST (Stinger SAM System)",
+    "abr": "ST"
+   },
+   {
+    "id": 34,
+    "text": "SA (Towed SAM System)",
+    "abr": "SA"
+   },
+   {
+    "id": 57,
+    "text": "VU (Vulcan Air Defense Gun)",
+    "abr": "VU"
+   }
+  ]
+ }
 }

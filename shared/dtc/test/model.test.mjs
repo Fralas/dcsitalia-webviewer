@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { test } from 'node:test';
 import {
+  AH64_POINT_TYPES,
   AIRCRAFT_IDS,
   addMapItem,
   addVertex,
@@ -292,4 +293,19 @@ test('protected fields cannot be overwritten through updateMapItem', () => {
   c = updateMapItem('f-16c', c, { ...ref, index: 0 }, { note: 'TANKER' });
   assert.equal(c.data.MPD.DEST[0].note, 'TANKER');
   assert.throws(() => updateMapItem('f-16c', c, { ...ref, index: 0 }, { x: 1 }), { code: 'DTC_BAD_FIELD' });
+});
+
+test('AH-64 point type is editable (its `id` is the type, not an identifier)', () => {
+  let c = createCartridge('ah-64d', defaults['ah-64d']);
+  const ref = { layer: 'WPTHZ', collection: 'Mission_1' };
+  c = addMapItem('ah-64d', c, ref, A).cartridge;
+  c = updateMapItem('ah-64d', c, { ...ref, index: 0 }, { id: 8, text: 'H01' });
+  const point = c.data.NAV.Mission_1.Points.WPTHZ.POINTS[0];
+  assert.equal(point.id, 8);
+  assert.equal(point.text, 'H01');
+  assert.throws(() => updateMapItem('ah-64d', c, { ...ref, index: 0 }, { num: 3 }), { code: 'DTC_BAD_FIELD' });
+  // Every type the DCS page offers is in the catalog.
+  assert.ok(AH64_POINT_TYPES.WPTHZ.some((t) => t.id === 6));
+  assert.ok(AH64_POINT_TYPES.CTRLM.some((t) => t.id === 54));
+  assert.ok(AH64_POINT_TYPES.TGT.some((t) => t.id === 1));
 });

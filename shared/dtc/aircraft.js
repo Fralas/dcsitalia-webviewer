@@ -14,6 +14,7 @@
  *   createVertex(ctx)  -> new vertex for shapes
  *   renumber(items)    -> fixes ids/numbers after an insert or delete
  *   maxItems / maxVertices / minVertices
+ *   allowFields  protected field names this layer lets updateMapItem set
  *   uploadFlag  path of the page's "Do not upload tab data" box (mirror_*): DCS
  *               saves it false on every page that holds data, so edits clear it
  *   onRemove(item, data) extra cleanup when an item is deleted
@@ -413,6 +414,7 @@ const AH64_POINT_CLASSES = {
   CTRLM: { label: 'Control measures', min: 51, max: 49, letter: 'C', defaultId: 54 },
   TGT: { label: 'Targets / threats', min: 1, max: 50, letter: 'T', defaultId: 1 },
 };
+export const AH64_POINT_TYPES = Object.freeze(catalogs.ah64PointTypes);
 export const AH64_LINE_TYPES = Object.freeze(['BL', 'FEBA', 'FLET', 'FLOT', 'FSCL', 'LD', 'PL']);
 
 function ah64Missions(d, pick) {
@@ -450,6 +452,8 @@ function ah64PointLayer(cls) {
       };
     },
     sortKey: 'num',
+    // `id` is the point type (LZ, tower, SA-8...), not an identifier: editable.
+    allowFields: ['id'],
     itemLabel: (p) => p.text,
   };
 }
