@@ -12,7 +12,6 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import c130ModelUrl from '../assets/3D/yc-130prototype_of_c-130.glb';
 import ch47ModelUrl from '../assets/3D/ch47.glb';
-import t72ModelUrl from '../assets/3D/t90.glb';
 import { Ambulance, Blend, Box, Boxes, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock3, Coins, Forklift, Fuel, Helicopter, MapPin, PersonStanding, Radio, Satellite, X } from 'lucide-react';
 import InlineError from './InlineError';
 import frontlineZones from '../config/frontlineZones.json';
@@ -496,40 +495,6 @@ function getControlText(status) {
   return 'no control';
 }
 
-
-function getConvoyStyle(status) {
-  if (status === 'arrived') {
-    return {
-      color: '#22c55e',
-      weight: 3,
-      opacity: 0.85,
-      dashArray: undefined,
-      markerColor: '#22c55e',
-      markerRadius: 5,
-      markerOpacity: 0.95,
-    };
-  }
-  if (status === 'destroyed') {
-    return {
-      color: '#ef4444',
-      weight: 2,
-      opacity: 0.7,
-      dashArray: '6,6',
-      markerColor: '#ef4444',
-      markerRadius: 5,
-      markerOpacity: 0.9,
-    };
-  }
-  return {
-    color: '#ef4444',
-    weight: 3,
-    opacity: 0.9,
-    dashArray: '8,5',
-    markerColor: '#ef4444',
-    markerRadius: 5,
-    markerOpacity: 0.95,
-  };
-}
 
 function getAirliftPlayerColor(airframe) {
   const id = String(airframe || '').toUpperCase();
@@ -2184,29 +2149,12 @@ function FlatMapView({
         })}
 
         {showConvoys && convoys.map((convoy) => {
-          const style = getConvoyStyle(convoy.status);
+          // Only the position marker: no route line between the zones.
           const markerPosition = convoy.movingPosition || convoy.lastPosition || null;
-          const hasRoute = Array.isArray(convoy.routeLine) && convoy.routeLine.length >= 2;
-          if (!markerPosition && !hasRoute) return null;
+          if (!markerPosition) return null;
           const lastUpdateText = convoy.lastUpdateTs ? formatRelativeTime(convoy.lastUpdateTs) : 'unknown';
 
           const layers = [];
-          if (hasRoute) {
-            layers.push(
-              <Polyline
-                key={`convoy-route-${convoy.convoy_id}`}
-                positions={convoy.routeLine}
-                pathOptions={{
-                  color: style.color,
-                  weight: style.weight,
-                  opacity: style.opacity,
-                  dashArray: style.dashArray,
-                  interactive: false,
-                }}
-              />
-            );
-          }
-
           if (markerPosition) {
             layers.push(
               <Marker
@@ -2535,7 +2483,6 @@ function MapLibreFlatMapView({
   logisticsMissions,
   logisticsFrontlineAirportIds,
   gridConnections,
-  convoys,
   airliftPlayers,
   dcsarPoints,
   selectedZoneId,
@@ -2548,7 +2495,6 @@ function MapLibreFlatMapView({
   showAto,
   showAirports,
   showLogistics,
-  showConvoys,
   showAirliftPlayers,
   showDcsar,
   onDcsarHover,
@@ -2611,13 +2557,11 @@ function MapLibreFlatMapView({
   const LOGISTICS_ROUTE_RADIUS_METERS = 120;
   const LOGISTICS_C130_MODEL_SIZE_METERS = 110;
   const LOGISTICS_CH47_MODEL_SIZE_METERS = 92;
-  const LOGISTICS_CONVOY_MODEL_SIZE_METERS = 120;
   const AIRLIFT_C130_MODEL_SIZE_METERS = 92;
   const AIRLIFT_CH47_MODEL_SIZE_METERS = 78;
   const AIRLIFT_MIN_CLEARANCE_METERS = 30;
   const LOGISTICS_CH47_DISTANCE_THRESHOLD_METERS = 70000;
   const LOGISTICS_CH47_YAW_OFFSET_RAD = THREE.MathUtils.degToRad(70) + Math.PI;
-  const LOGISTICS_CONVOY_YAW_OFFSET_RAD = 0;
   const MIN_SAFE_ZOOM = 6;
   const effectiveMaxZoom = mapMaxZoom || MAP_ZOOM_DEFAULT_MAX;
   const containerRef = useRef(null);
@@ -2662,7 +2606,6 @@ function MapLibreFlatMapView({
     routes: [],
     c130Template: null,
     ch47Template: null,
-    convoyTemplate: null,
     planeLoaderPromise: null,
   });
   const popupRef = useRef(null);
@@ -2783,45 +2726,6 @@ function MapLibreFlatMapView({
       }];
     }),
   }), [logisticsMissions, showLogistics, airportsById]);
-
-  const fcConvoyLines = useMemo(() => ({
-    type: 'FeatureCollection',
-    features: !showConvoys ? [] : (convoys || []).flatMap((convoy) => {
-      if (!Array.isArray(convoy.routeLine) || convoy.routeLine.length < 2) return [];
-      return [{
-        type: 'Feature',
-        geometry: {
-          type: 'LineString',
-          coordinates: convoy.routeLine.map((point) => [point[1], point[0]]),
-        },
-        properties: {
-          id: convoy.convoy_id || '',
-          status: convoy.status || 'active',
-          bearing: Number.isFinite(convoy.bearing) ? convoy.bearing : 0,
-        },
-      }];
-    }),
-  }), [convoys, showConvoys]);
-
-  const fcConvoyPoints = useMemo(() => ({
-    type: 'FeatureCollection',
-    features: !showConvoys ? [] : (convoys || []).flatMap((convoy) => {
-      const marker = convoy.movingPosition || convoy.lastPosition;
-      if (!Array.isArray(marker) || marker.length < 2) return [];
-      return [{
-        type: 'Feature',
-        geometry: {
-          type: 'Point',
-          coordinates: [marker[1], marker[0]],
-        },
-        properties: {
-          id: convoy.convoy_id || '',
-          status: convoy.status || 'active',
-          last_update: Number.isFinite(Number(convoy.lastUpdateTs)) ? Number(convoy.lastUpdateTs) : null,
-        },
-      }];
-    }),
-  }), [convoys, showConvoys]);
 
   const fcAirliftPlayers = useMemo(() => ({
     type: 'FeatureCollection',
@@ -3238,7 +3142,7 @@ function MapLibreFlatMapView({
 
     try {
 
-    if (!showAto && !showLogistics && !showConvoys && !showAirliftPlayers) {
+    if (!showAto && !showLogistics && !showAirliftPlayers) {
       commitNext();
       return;
     }
@@ -3400,65 +3304,6 @@ function MapLibreFlatMapView({
       });
     }
 
-    if (showConvoys && (domes3dRef.current.convoyTemplate || domes3dRef.current.ch47Template || domes3dRef.current.c130Template)) {
-      (convoys || []).forEach((convoy) => {
-        const marker = convoy?.movingPosition || convoy?.lastPosition;
-        if (!Array.isArray(marker) || marker.length < 2) return;
-        const lat = Number(marker[0]);
-        const lon = Number(marker[1]);
-        if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
-
-        const convoyTemplate = domes3dRef.current.convoyTemplate || domes3dRef.current.ch47Template || domes3dRef.current.c130Template;
-        if (!convoyTemplate) return;
-        const usingAircraftTemplate = convoyTemplate === domes3dRef.current.ch47Template || convoyTemplate === domes3dRef.current.c130Template;
-        const terrain = map.queryTerrainElevation([lon, lat]);
-        const altitudeOffsetMeters = usingAircraftTemplate ? 220 : 220;
-        const altitudeMeters = (Number.isFinite(terrain) ? terrain : 0) + altitudeOffsetMeters;
-        const merc = maplibregl.MercatorCoordinate.fromLngLat([lon, lat], altitudeMeters);
-        const tankRoot = convoyTemplate.clone(true);
-        tankRoot.updateMatrixWorld(true);
-        const tankBox = new THREE.Box3().setFromObject(tankRoot);
-        const tankCenter = new THREE.Vector3();
-        if (!tankBox.isEmpty()) {
-          tankBox.getCenter(tankCenter);
-          tankRoot.position.sub(tankCenter);
-        }
-        const convoyBearingDeg = Number.isFinite(convoy?.bearing) ? convoy.bearing : 0;
-        const headingYaw = THREE.MathUtils.degToRad(convoyBearingDeg) + LOGISTICS_CONVOY_YAW_OFFSET_RAD;
-        const modelSizeMeters = usingAircraftTemplate ? 95 : LOGISTICS_CONVOY_MODEL_SIZE_METERS;
-        const modelScale = merc.meterInMercatorCoordinateUnits() * modelSizeMeters;
-
-        const tankWrapper = new THREE.Group();
-        tankWrapper.position.set(merc.x, merc.y, merc.z);
-        tankWrapper.scale.set(modelScale, modelScale, modelScale);
-        // Apply base axis correction + route heading.
-        const headingQuat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), headingYaw);
-        const baseQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0, 'XYZ'));
-        tankWrapper.quaternion.copy(headingQuat).multiply(baseQuat);
-        tankWrapper.renderOrder = 12;
-
-        const convoyColorHex = convoy?.status === 'arrived' ? '#22c55e' : '#ef4444';
-        tankRoot.traverse((child) => {
-          if (!child?.isMesh) return;
-          child.frustumCulled = false;
-          // Force a simple visible material; avoids incompatibilities with unsupported GLTF material extensions.
-          child.material = new THREE.MeshPhongMaterial({
-            color: convoyColorHex,
-            emissive: convoyColorHex,
-            emissiveIntensity: 0.1,
-            depthTest: true,
-            depthWrite: true,
-            transparent: false,
-            opacity: 1,
-            side: THREE.DoubleSide,
-          });
-        });
-
-        tankWrapper.add(tankRoot);
-        nextGroup.add(tankWrapper);
-      });
-    }
-
     if (showAirliftPlayers && (domes3dRef.current.c130Template || domes3dRef.current.ch47Template)) {
       (airliftPlayers || []).forEach((player) => {
         const lat = Number(player?.lat);
@@ -3542,7 +3387,7 @@ function MapLibreFlatMapView({
       console.error('Failed to rebuild 3D map overlays:', error);
       discardNext();
     }
-  }, [zones, showAto, selectedZoneId, showLogistics, logisticsMissions, logisticsFrontlineAirportIds, airportsById, showConvoys, convoys, showAirliftPlayers, airliftPlayers, disposeThreeNode, applyZoneDomePose]);
+  }, [zones, showAto, selectedZoneId, showLogistics, logisticsMissions, logisticsFrontlineAirportIds, airportsById, showAirliftPlayers, airliftPlayers, disposeThreeNode, applyZoneDomePose]);
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
@@ -3651,8 +3496,6 @@ function MapLibreFlatMapView({
 
       addGeoSource('grid-src', fcGrid);
       addGeoSource('logistics-src', fcLogistics);
-      addGeoSource('convoy-lines-src', fcConvoyLines);
-      addGeoSource('convoy-points-src', fcConvoyPoints);
       addGeoSource('airlift-players-src', fcAirliftPlayers);
       addGeoSource('dcsar-links-src', fcDcsarLinks);
       addGeoSource('dcsar-points-src', fcDcsarPoints);
@@ -3744,12 +3587,10 @@ function MapLibreFlatMapView({
           domes3dRef.current.planeLoaderPromise = Promise.allSettled([
             loader.loadAsync(c130ModelUrl),
             loader.loadAsync(ch47ModelUrl),
-            loader.loadAsync(t72ModelUrl),
           ])
             .then((results) => {
               const c130Result = results[0];
               const ch47Result = results[1];
-              const t72Result = results[2];
               if (c130Result.status === 'fulfilled') {
                 domes3dRef.current.c130Template = prepareTemplate(c130Result.value);
               } else {
@@ -3759,11 +3600,6 @@ function MapLibreFlatMapView({
                 domes3dRef.current.ch47Template = prepareTemplate(ch47Result.value);
               } else {
                 console.error('Failed to load CH47 model:', ch47Result.reason);
-              }
-              if (t72Result.status === 'fulfilled') {
-                domes3dRef.current.convoyTemplate = prepareTemplate(t72Result.value);
-              } else {
-                console.error('Failed to load T72 model:', t72Result.reason);
               }
               rebuildThreeDomes();
               map.triggerRepaint();
@@ -3898,26 +3734,6 @@ function MapLibreFlatMapView({
         },
       });
 
-      map.addLayer({
-        id: 'convoy-lines-layer',
-        type: 'line',
-        source: 'convoy-lines-src',
-        paint: {
-          'line-color': ['case', ['==', ['get', 'status'], 'arrived'], '#22c55e', '#ef4444'],
-          'line-width': ['case', ['==', ['get', 'status'], 'arrived'], 3, 2.5],
-          'line-opacity': 0.8,
-        },
-      });
-      map.addLayer({
-        id: 'convoy-points-hit-layer',
-        type: 'circle',
-        source: 'convoy-points-src',
-        paint: {
-          'circle-radius': 18,
-          'circle-color': '#000000',
-          'circle-opacity': 0.001,
-        },
-      });
       map.addLayer({
         id: 'airlift-players-hit-layer',
         type: 'circle',
@@ -4441,27 +4257,6 @@ function MapLibreFlatMapView({
         if (airportId && onAirportClick) onAirportClick(airportId);
       });
 
-      map.on('click', 'convoy-points-hit-layer', (event) => {
-        const feature = event?.features?.[0];
-        const convoyId = String(feature?.properties?.id || '').trim() || 'unknown';
-        const status = String(feature?.properties?.status || 'active');
-        const lastUpdateRaw = Number(feature?.properties?.last_update);
-        const lastUpdateText = Number.isFinite(lastUpdateRaw)
-          ? formatRelativeTime(lastUpdateRaw)
-          : 'unknown';
-        showHoverPopup(
-          event.lngLat,
-          `<div style="font-size:11px;font-weight:600;">Convoy ${convoyId}</div><div style="font-size:10px;opacity:0.9;">Status: ${status}</div><div style="font-size:10px;opacity:0.9;">Ultimo aggiornamento: ${lastUpdateText}</div>`
-        );
-      });
-      map.on('mousemove', 'convoy-points-hit-layer', () => {
-        map.getCanvas().style.cursor = 'pointer';
-      });
-      map.on('mouseleave', 'convoy-points-hit-layer', () => {
-        map.getCanvas().style.cursor = '';
-        hideHoverPopup();
-      });
-
       map.on('mousemove', 'airlift-players-hit-layer', (event) => {
         map.getCanvas().style.cursor = 'pointer';
         const feature = event?.features?.[0];
@@ -4672,20 +4467,6 @@ function MapLibreFlatMapView({
     const source = map.getSource('logistics-src');
     if (source?.setData) source.setData(fcLogistics);
   }, [fcLogistics]);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-    const source = map.getSource('convoy-lines-src');
-    if (source?.setData) source.setData(fcConvoyLines);
-  }, [fcConvoyLines]);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-    const source = map.getSource('convoy-points-src');
-    if (source?.setData) source.setData(fcConvoyPoints);
-  }, [fcConvoyPoints]);
 
   useEffect(() => {
     const map = mapRef.current;
