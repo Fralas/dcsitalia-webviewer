@@ -6,7 +6,7 @@ import fs from 'fs';
  * DCORE DBRIDGE_Tracks.lua rewrites Export_Aircraft_Tracks.json every few seconds (players only by default).
  * Kept cheap on purpose:
  *  - polling uses an async fs.stat and reads the file only when its mtime changed (no sync I/O on the event loop);
- *  - one broadcast per DCS tick, as volatile (a slow client skips a frame instead of queueing them);
+ *  - one broadcast per DCS tick (not volatile: see broadcast());
  *  - the payload is compact; the browser interpolates between ticks with heading and speed.
  * When DCS stops writing (mission down, server crash) the tracks are cleared after staleMs.
  *
@@ -188,8 +188,11 @@ export function createAircraftTracks({ io, file, pollMs = 1000 }) {
 
   const payload = () => ({ aircraft, ground, convoys, updatedAt, tickSec, serverTime: Date.now() });
 
+  // Not volatile: socket.io drops a volatile packet whenever the transport is still flushing the previous one, and
+  // blue-ground:updated (tens of KB) goes out on the same tick just before, so every GCI update was lost while BLUE
+  // ground units were moving. One snapshot every tick_sec seconds cannot pile up on a slow client anyway.
   const broadcast = () => {
-    io.volatile.emit('aircraft-tracks:updated', payload());
+    io.emit('aircraft-tracks:updated', payload());
   };
 
   const bluePayload = () => ({ units: blueUnits, groups: blueGroups, updatedAt: blueUpdatedAt, tickSec, serverTime: Date.now() });
