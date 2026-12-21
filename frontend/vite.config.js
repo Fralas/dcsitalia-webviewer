@@ -24,6 +24,8 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
+      // Code shared with the backend (DTC editor engine).
+      '@shared': path.resolve(__dirname, '../shared'),
     },
   },
   assetsInclude: ['**/*.glb', '**/*.gltf'],
@@ -31,6 +33,10 @@ export default defineConfig({
     host: '0.0.0.0',
     port: 3000,
     strictPort: true,
+    fs: {
+      // Allow the dev server to serve ../shared (imported through @shared).
+      allow: [__dirname, path.resolve(__dirname, '../shared')],
+    },
     allowedHosts: [
       'warehouse.dcs-italia.it',
       '.dcs-italia.it',

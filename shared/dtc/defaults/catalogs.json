@@ -1,0 +1,631 @@
+{
+ "dcsVersion": "2.9.34.31370",
+ "f16ThreatPoints": [
+  {
+   "altitude": 9144,
+   "default_text": "CST",
+   "detectionRange": 37040,
+   "name": "Custom"
+  },
+  {
+   "altitude": 14000,
+   "default_text": "FC",
+   "detectionRange": 20000,
+   "name": "AAA SON-9 - Fire Can"
+  },
+  {
+   "altitude": 6000,
+   "default_text": "CR",
+   "detectionRange": 2000,
+   "name": "LPWS C-RAM"
+  },
+  {
+   "altitude": 5200,
+   "default_text": "AV",
+   "detectionRange": 4500,
+   "name": "SAM Avenger"
+  },
+  {
+   "altitude": 10000,
+   "default_text": "CH",
+   "detectionRange": 8500,
+   "name": "SAM Chaparrel"
+  },
+  {
+   "altitude": 20000,
+   "default_text": "HK",
+   "detectionRange": 45000,
+   "name": "SAM Hawk"
+  },
+  {
+   "altitude": 5500,
+   "default_text": "7",
+   "detectionRange": 15000,
+   "name": "SAM HQ-7"
+  },
+  {
+   "altitude": 40000,
+   "default_text": "IT",
+   "detectionRange": 40000,
+   "name": "SAM IRIS-T SLM"
+  },
+  {
+   "altitude": 17000,
+   "default_text": "NS",
+   "detectionRange": 15000,
+   "name": "SAM NASAMS"
+  },
+  {
+   "altitude": 160000,
+   "default_text": "P",
+   "detectionRange": 100000,
+   "name": "SAM Patriot"
+  },
+  {
+   "altitude": 4000,
+   "default_text": "RP",
+   "detectionRange": 6800,
+   "name": "SAM Rapier"
+  },
+  {
+   "altitude": 6000,
+   "default_text": "RO",
+   "detectionRange": 8000,
+   "name": "SAM Roland"
+  },
+  {
+   "altitude": 25000,
+   "default_text": "2",
+   "detectionRange": 43000,
+   "name": "SAM SA-2 'Guideline'"
+  },
+  {
+   "altitude": 20000,
+   "default_text": "3",
+   "detectionRange": 18000,
+   "name": "SAM SA-3 'Goa'"
+  },
+  {
+   "altitude": 40000,
+   "default_text": "5",
+   "detectionRange": 255000,
+   "name": "SAM SA-5 'Gammon'"
+  },
+  {
+   "altitude": 14000,
+   "default_text": "6",
+   "detectionRange": 25000,
+   "name": "SAM SA-6 'Gainful'"
+  },
+  {
+   "altitude": 5000,
+   "default_text": "8",
+   "detectionRange": 10300,
+   "name": "SAM SA-8 'Gecko'"
+  },
+  {
+   "altitude": 5000,
+   "default_text": "9",
+   "detectionRange": 4200,
+   "name": "SAM SA-9 'Gaskin'"
+  },
+  {
+   "altitude": 27000,
+   "default_text": "10",
+   "detectionRange": 120000,
+   "name": "SAM SA-10 'Grumble'"
+  },
+  {
+   "altitude": 22000,
+   "default_text": "11",
+   "detectionRange": 50000,
+   "name": "SAM SA-11 'Gadfly'"
+  },
+  {
+   "altitude": 3500,
+   "default_text": "13",
+   "detectionRange": 5000,
+   "name": "SAM SA-13 'Gopher'"
+  },
+  {
+   "altitude": 8000,
+   "default_text": "15",
+   "detectionRange": 12000,
+   "name": "SAM SA-15 'Gauntlet'"
+  },
+  {
+   "altitude": 15000,
+   "default_text": "15",
+   "detectionRange": 16000,
+   "name": "SAM SA-15 'Gauntlet' (M2)"
+  },
+  {
+   "altitude": 3500,
+   "default_text": "19",
+   "detectionRange": 8000,
+   "name": "SAM SA-19 'Grison'"
+  },
+  {
+   "altitude": 15000,
+   "default_text": "22",
+   "detectionRange": 20000,
+   "name": "SAM SA-22 'Greyhound'"
+  },
+  {
+   "altitude": 3000,
+   "default_text": "A",
+   "detectionRange": 4000,
+   "name": "SPAAA Gepard"
+  },
+  {
+   "altitude": 5000,
+   "default_text": "A",
+   "detectionRange": 2000,
+   "name": "SPAAA Vulcan"
+  },
+  {
+   "altitude": 2500,
+   "default_text": "A",
+   "detectionRange": 2500,
+   "name": "SPAAA ZSU-23-4"
+  },
+  {
+   "altitude": 7000,
+   "default_text": "A",
+   "detectionRange": 7000,
+   "name": "SPAAA ZSU-57-2"
+  },
+  {
+   "altitude": 3000,
+   "default_text": "A",
+   "detectionRange": 4000,
+   "name": "SPAAA PGZ-09"
+  },
+  {
+   "altitude": 15000,
+   "default_text": "SW",
+   "detectionRange": 12000,
+   "name": "Admiral Kuznetsov heavy aircraft cruiser"
+  },
+  {
+   "altitude": 30000,
+   "default_text": "AE",
+   "detectionRange": 100000,
+   "name": "Arleigh Burke guided missile destroyer"
+  },
+  {
+   "altitude": 30000,
+   "default_text": "TP",
+   "detectionRange": 100000,
+   "name": "Condell frigate"
+  },
+  {
+   "altitude": 15000,
+   "default_text": "FR",
+   "detectionRange": 25000,
+   "name": "Forrestal aircraft carrier"
+  },
+  {
+   "altitude": 20000,
+   "default_text": "HP",
+   "detectionRange": 16000,
+   "name": "Grisha anti-submarine corvette"
+  },
+  {
+   "altitude": 30000,
+   "default_text": "IV",
+   "detectionRange": 74000,
+   "name": "Invincible light aircraft carrier"
+  },
+  {
+   "altitude": 30000,
+   "default_text": "MR",
+   "detectionRange": 45000,
+   "name": "Jiangkai II guided missile frigate"
+  },
+  {
+   "altitude": 27000,
+   "default_text": "HN",
+   "detectionRange": 190000,
+   "name": "Kirov guided missile cruiser"
+  },
+  {
+   "altitude": 10000,
+   "default_text": "TP",
+   "detectionRange": 16000,
+   "name": "Krivak II frigate/guard ship"
+  },
+  {
+   "altitude": 30000,
+   "default_text": "TP",
+   "detectionRange": 8000,
+   "name": "Leander frigate"
+  },
+  {
+   "altitude": 30000,
+   "default_text": "MR",
+   "detectionRange": 30000,
+   "name": "Luyang I guided missile destroyer"
+  },
+  {
+   "altitude": 30000,
+   "default_text": "HN",
+   "detectionRange": 150000,
+   "name": "Luyang II guided missile destroyer"
+  },
+  {
+   "altitude": 15000,
+   "default_text": "SS",
+   "detectionRange": 25000,
+   "name": "Nimitz aircraft carrier"
+  },
+  {
+   "altitude": 15000,
+   "default_text": "49",
+   "detectionRange": 100000,
+   "name": "Oliver Hazard Perry guided missile frigate"
+  },
+  {
+   "altitude": 10000,
+   "default_text": "SC",
+   "detectionRange": 6000,
+   "name": "Ropucha I large landing ship"
+  },
+  {
+   "altitude": 25000,
+   "default_text": "T2",
+   "detectionRange": 75000,
+   "name": "Slava guided missile cruiser"
+  },
+  {
+   "altitude": 12000,
+   "default_text": "PS",
+   "detectionRange": 2000,
+   "name": "Tarantul III missile corvette"
+  },
+  {
+   "altitude": 20000,
+   "default_text": "40",
+   "detectionRange": 20000,
+   "name": "Tarawa amphibious assault ship"
+  },
+  {
+   "altitude": 30000,
+   "default_text": "AE",
+   "detectionRange": 100000,
+   "name": "Ticonderoga guided missile cruiser"
+  },
+  {
+   "altitude": 20000,
+   "default_text": "15",
+   "detectionRange": 25000,
+   "name": "Vasily Bykov patrol ship"
+  },
+  {
+   "altitude": 10000,
+   "default_text": "PS",
+   "detectionRange": 150000,
+   "name": "Yuzhao amphibious transport dock"
+  },
+  {
+   "altitude": 3000,
+   "default_text": "21",
+   "detectionRange": 4000,
+   "name": "Huangfeng missile boat"
+  }
+ ],
+ "f18MezThreats": [
+  {
+   "default_text": "FC",
+   "detectionRange": 20000,
+   "lvl": 1,
+   "name": "AAA SON-9 - Fire Can"
+  },
+  {
+   "default_text": "CR",
+   "detectionRange": 2000,
+   "lvl": 1,
+   "name": "LPWS C-RAM"
+  },
+  {
+   "default_text": "AV",
+   "detectionRange": 4500,
+   "lvl": 1,
+   "name": "SAM Avenger"
+  },
+  {
+   "default_text": "CH",
+   "detectionRange": 8500,
+   "lvl": 1,
+   "name": "SAM Chaparrel"
+  },
+  {
+   "default_text": "HK",
+   "detectionRange": 45000,
+   "lvl": 1,
+   "name": "SAM Hawk"
+  },
+  {
+   "default_text": "7",
+   "detectionRange": 15000,
+   "lvl": 1,
+   "name": "SAM HQ-7"
+  },
+  {
+   "default_text": "IT",
+   "detectionRange": 40000,
+   "lvl": 1,
+   "name": "SAM IRIS-T SLM"
+  },
+  {
+   "default_text": "NS",
+   "detectionRange": 15000,
+   "lvl": 1,
+   "name": "SAM NASAMS"
+  },
+  {
+   "default_text": "P",
+   "detectionRange": 100000,
+   "lvl": 1,
+   "name": "SAM Patriot"
+  },
+  {
+   "default_text": "RP",
+   "detectionRange": 6800,
+   "lvl": 1,
+   "name": "SAM Rapier"
+  },
+  {
+   "default_text": "RO",
+   "detectionRange": 8000,
+   "lvl": 1,
+   "name": "SAM Roland"
+  },
+  {
+   "default_text": "2",
+   "detectionRange": 43000,
+   "lvl": 1,
+   "name": "SAM SA-2 'Guideline'"
+  },
+  {
+   "default_text": "3",
+   "detectionRange": 18000,
+   "lvl": 1,
+   "name": "SAM SA-3 'Goa'"
+  },
+  {
+   "default_text": "5",
+   "detectionRange": 255000,
+   "lvl": 1,
+   "name": "SAM SA-5 'Gammon'"
+  },
+  {
+   "default_text": "6",
+   "detectionRange": 25000,
+   "lvl": 1,
+   "name": "SAM SA-6 'Gainful'"
+  },
+  {
+   "default_text": "8",
+   "detectionRange": 10300,
+   "lvl": 1,
+   "name": "SAM SA-8 'Gecko'"
+  },
+  {
+   "default_text": "9",
+   "detectionRange": 4200,
+   "lvl": 1,
+   "name": "SAM SA-9 'Gaskin'"
+  },
+  {
+   "default_text": "10",
+   "detectionRange": 120000,
+   "lvl": 1,
+   "name": "SAM SA-10 'Grumble'"
+  },
+  {
+   "default_text": "11",
+   "detectionRange": 50000,
+   "lvl": 1,
+   "name": "SAM SA-11 'Gadfly'"
+  },
+  {
+   "default_text": "13",
+   "detectionRange": 5000,
+   "lvl": 1,
+   "name": "SAM SA-13 'Gopher'"
+  },
+  {
+   "default_text": "15",
+   "detectionRange": 12000,
+   "lvl": 1,
+   "name": "SAM SA-15 'Gauntlet'"
+  },
+  {
+   "default_text": "15",
+   "detectionRange": 16000,
+   "lvl": 1,
+   "name": "SAM SA-15 'Gauntlet' (M2)"
+  },
+  {
+   "default_text": "19",
+   "detectionRange": 8000,
+   "lvl": 1,
+   "name": "SAM SA-19 'Grison'"
+  },
+  {
+   "default_text": "22",
+   "detectionRange": 20000,
+   "lvl": 1,
+   "name": "SAM SA-22 'Greyhound'"
+  },
+  {
+   "default_text": "A",
+   "detectionRange": 4000,
+   "lvl": 1,
+   "name": "SPAAA Gepard"
+  },
+  {
+   "default_text": "A",
+   "detectionRange": 2000,
+   "lvl": 1,
+   "name": "SPAAA Vulcan"
+  },
+  {
+   "default_text": "A",
+   "detectionRange": 2500,
+   "lvl": 1,
+   "name": "SPAAA ZSU-23-4"
+  },
+  {
+   "default_text": "A",
+   "detectionRange": 7000,
+   "lvl": 1,
+   "name": "SPAAA ZSU-57-2"
+  },
+  {
+   "default_text": "A",
+   "detectionRange": 4000,
+   "lvl": 1,
+   "name": "SPAAA PGZ-09"
+  },
+  {
+   "default_text": "SW",
+   "detectionRange": 12000,
+   "lvl": 1,
+   "name": "Admiral Kuznetsov heavy aircraft cruiser"
+  },
+  {
+   "default_text": "AE",
+   "detectionRange": 100000,
+   "lvl": 1,
+   "name": "Arleigh Burke guided missile destroyer"
+  },
+  {
+   "default_text": "TP",
+   "detectionRange": 100000,
+   "lvl": 1,
+   "name": "Condell frigate"
+  },
+  {
+   "default_text": "FR",
+   "detectionRange": 25000,
+   "lvl": 1,
+   "name": "Forrestal aircraft carrier"
+  },
+  {
+   "default_text": "HP",
+   "detectionRange": 16000,
+   "lvl": 1,
+   "name": "Grisha anti-submarine corvette"
+  },
+  {
+   "default_text": "IV",
+   "detectionRange": 74000,
+   "lvl": 1,
+   "name": "Invincible light aircraft carrier"
+  },
+  {
+   "default_text": "MR",
+   "detectionRange": 45000,
+   "lvl": 1,
+   "name": "Jiangkai II guided missile frigate"
+  },
+  {
+   "default_text": "HN",
+   "detectionRange": 190000,
+   "lvl": 1,
+   "name": "Kirov guided missile cruiser"
+  },
+  {
+   "default_text": "TP",
+   "detectionRange": 16000,
+   "lvl": 1,
+   "name": "Krivak II frigate/guard ship"
+  },
+  {
+   "default_text": "TP",
+   "detectionRange": 8000,
+   "lvl": 1,
+   "name": "Leander frigate"
+  },
+  {
+   "default_text": "MR",
+   "detectionRange": 30000,
+   "lvl": 1,
+   "name": "Luyang I guided missile destroyer"
+  },
+  {
+   "default_text": "HN",
+   "detectionRange": 150000,
+   "lvl": 1,
+   "name": "Luyang II guided missile destroyer"
+  },
+  {
+   "default_text": "TP",
+   "detectionRange": 12000,
+   "lvl": 1,
+   "name": "Neustrashimy guided missile frigate"
+  },
+  {
+   "default_text": "SS",
+   "detectionRange": 25000,
+   "lvl": 1,
+   "name": "Nimitz aircraft carrier"
+  },
+  {
+   "default_text": "49",
+   "detectionRange": 100000,
+   "lvl": 1,
+   "name": "Oliver Hazard Perry guided missile frigate"
+  },
+  {
+   "default_text": "SC",
+   "detectionRange": 6000,
+   "lvl": 1,
+   "name": "Ropucha I large landing ship"
+  },
+  {
+   "default_text": "T2",
+   "detectionRange": 75000,
+   "lvl": 1,
+   "name": "Slava guided missile cruiser"
+  },
+  {
+   "default_text": "PS",
+   "detectionRange": 2000,
+   "lvl": 1,
+   "name": "Tarantul III missile corvette"
+  },
+  {
+   "default_text": "40",
+   "detectionRange": 20000,
+   "lvl": 1,
+   "name": "Tarawa amphibious assault ship"
+  },
+  {
+   "default_text": "AE",
+   "detectionRange": 100000,
+   "lvl": 1,
+   "name": "Ticonderoga guided missile cruiser"
+  },
+  {
+   "default_text": "15",
+   "detectionRange": 25000,
+   "lvl": 1,
+   "name": "Vasily Bykov patrol ship"
+  },
+  {
+   "default_text": "PS",
+   "detectionRange": 150000,
+   "lvl": 1,
+   "name": "Yuzhao amphibious transport dock"
+  },
+  {
+   "default_text": "21",
+   "detectionRange": 4000,
+   "lvl": 1,
+   "name": "Huangfeng missile boat"
+  }
+ ]
+}

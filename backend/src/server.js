@@ -29,7 +29,7 @@ import { generateToken } from './utils/jwt.js';
 import { authenticateToken, requireAdmin } from './middleware/auth.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import logger from './utils/logger.js';
-import { getSqlitePath } from './db/client.js';
+import db, { getSqlitePath } from './db/client.js';
 import { DOC, loadJson, loadJsonIfPresent, saveJson } from './db/jsonStore.js';
 import { SqliteSessionStore } from './db/sessionStore.js';
 import * as airbaseStatusParser from './services/airbaseStatusParser.js';
@@ -53,6 +53,7 @@ import * as changelogTranslator from './services/changelogTranslator.js';
 import * as wikiService from './services/wiki.js';
 import * as achievementsService from './services/achievements.js';
 import * as lidcService from './services/lidcService.js';
+import { createDtcLibrary, DtcLibraryError } from './services/dtcLibrary.js';
 import * as hidcAirportLogistics from './services/hidcAirportLogistics.js';
 import { createDscoreFactionPoints } from './services/dscoreFactionPoints.js';
 import { createHidcCampaign } from './services/hidcCampaign.js';
@@ -3515,6 +3516,94 @@ app.get('/api/wiki/media/:fileName', (req, res) => {
 /**
  * GET /api/changelogs - Public list of changelog posts
  */
+// ---------------------------------------------------------------------------
+// DTC library: pilots' DCS data cartridges (F/A-18C, F-16C, AH-64D, F-14B(U)).
+// Any Discord-authenticated user; cartridges are private unless shared with a
+// squadron the owner belongs to.
+// ---------------------------------------------------------------------------
+const dtcLibrary = createDtcLibrary({ db, getSquadronsForUser: lidcService.getSquadronsForUser });
+
+function requireSessionUser(req, res, next) {
+  if (!req.session?.user?.id) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+  return next();
+}
+
+function sendDtcError(res, error) {
+  if (error instanceof DtcLibraryError) {
+    return res.status(error.status).json({ error: error.message, code: error.code });
+  }
+  logger.error('DTC library error:', error);
+  return res.status(500).json({ error: 'DTC library error' });
+}
+
+app.use('/api/dtc', requireSessionUser);
+
+app.get('/api/dtc/aircraft', (req, res) => {
+  res.json({ aircraft: dtcLibrary.aircraft() });
+});
+
+app.get('/api/dtc/cartridges', (req, res) => {
+  try {
+    res.json(dtcLibrary.list(String(req.session.user.id)));
+  } catch (error) {
+    sendDtcError(res, error);
+  }
+});
+
+app.post('/api/dtc/cartridges', (req, res) => {
+  try {
+    res.status(201).json({ cartridge: dtcLibrary.create(req.session.user, req.body || {}) });
+  } catch (error) {
+    sendDtcError(res, error);
+  }
+});
+
+app.get('/api/dtc/cartridges/:id', (req, res) => {
+  try {
+    res.json({ cartridge: dtcLibrary.get(req.params.id, String(req.session.user.id)) });
+  } catch (error) {
+    sendDtcError(res, error);
+  }
+});
+
+app.get('/api/dtc/cartridges/:id/download', (req, res) => {
+  try {
+    const { fileName, body } = dtcLibrary.download(req.params.id, String(req.session.user.id));
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`);
+    res.send(body);
+  } catch (error) {
+    sendDtcError(res, error);
+  }
+});
+
+app.put('/api/dtc/cartridges/:id', (req, res) => {
+  try {
+    res.json({ cartridge: dtcLibrary.update(req.params.id, String(req.session.user.id), req.body || {}) });
+  } catch (error) {
+    sendDtcError(res, error);
+  }
+});
+
+app.put('/api/dtc/cartridges/:id/share', (req, res) => {
+  try {
+    const squadronId = req.body?.squadronId ?? null;
+    res.json({ cartridge: dtcLibrary.share(req.params.id, String(req.session.user.id), squadronId) });
+  } catch (error) {
+    sendDtcError(res, error);
+  }
+});
+
+app.delete('/api/dtc/cartridges/:id', (req, res) => {
+  try {
+    res.json(dtcLibrary.remove(req.params.id, String(req.session.user.id)));
+  } catch (error) {
+    sendDtcError(res, error);
+  }
+});
+
 app.get('/api/changelogs', (req, res) => {
   const posts = changelogsService.getPosts();
   res.json({ posts });

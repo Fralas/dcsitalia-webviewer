@@ -16,7 +16,10 @@
     "start": "node backend/src/server.js",
     "data:backup": "node backend/src/db/backup.js",
     "data:restore": "node backend/src/db/restore.js",
-    "security:hash-password": "node backend/src/scripts/hashAdminPassword.js"
+    "security:hash-password": "node backend/src/scripts/hashAdminPassword.js",
+    "test": "node --test \"shared/dtc/test/*.test.mjs\" \"backend/test/*.test.mjs\"",
+    "dtc:extract-defaults": "node scripts/dtc/extract-defaults.mjs",
+    "dtc:check-dcs": "node scripts/dtc/check-dcs-import.mjs"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",

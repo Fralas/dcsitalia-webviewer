@@ -1331,6 +1331,20 @@ export function updateSquadronDeck({ squadronId, deck, actorUserId }) {
   };
 }
 
+/** Squadrons the user owns or belongs to ({ id, name }), e.g. to share DTC cartridges. */
+export function getSquadronsForUser(userIdRaw) {
+  const userId = sanitizeUserId(userIdRaw, 80);
+  if (!userId) return [];
+  ensureStorage();
+  return readSquadrons()
+    .filter((squadron) => buildSquadronMemberUserIdSet(squadron).has(userId))
+    .map((squadron) => ({
+      id: sanitizeText(squadron?.id, 120),
+      name: sanitizeText(squadron?.name, 120),
+    }))
+    .filter((squadron) => squadron.id);
+}
+
 export function listSquadrons() {
   ensureStorage();
 
