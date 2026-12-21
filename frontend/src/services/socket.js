@@ -10,12 +10,20 @@ class SocketService {
   }
 
   connect() {
-    if (this.socket?.connected) return;
+    // A socket that is still connecting or reconnecting is kept: creating another one would orphan it
+    // (two live connections, the first one never closed).
+    if (this.socket) {
+      if (!this.socket.connected && !this.socket.active) this.socket.connect();
+      return;
+    }
 
+    // Retry forever (backoff up to 10 s): a backend restart (deploy) longer than a few seconds must not leave
+    // open pages without live data until a manual reload. On reconnect the server sends the whole state again.
     this.socket = io(SOCKET_URL, {
       reconnection: true,
       reconnectionDelay: 1000,
-      reconnectionAttempts: 5,
+      reconnectionDelayMax: 10000,
+      reconnectionAttempts: Infinity,
     });
 
     this.socket.on('connect', () => {
